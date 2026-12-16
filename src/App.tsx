@@ -17,7 +17,7 @@ function loadStories(): Story[] {
     if (!value) return [];
     const parsed: unknown = JSON.parse(value);
     return Array.isArray(parsed) ? parsed.filter((item): item is Story =>
-      item && typeof item.id === "number" && typeof item.title === "string" &&
+      !!item && typeof item.id === "number" && typeof item.title === "string" &&
       typeof item.language === "string" && typeof item.script === "string"
     ) : [];
   } catch { return []; }
@@ -46,7 +46,7 @@ export default function App() {
     if (editingId !== null) {
       setStories(current => current.map(s => s.id === editingId ? {...s,title:title.trim(),script,language:storyLang,updatedAt:now} : s));
     } else {
-      setStories(current => [{id:now,title:title.trim(),script,language:storyLang,status:t.draft,date:new Date().toLocaleDateString(),updatedAt:now},...current]);
+      setStories(current => [{id:now,title:title.trim(),script,language:storyLang,status:"Draft",date:new Date().toLocaleDateString(),updatedAt:now},...current]);
     }
     setTitle(""); setScript(""); setEditingId(null); setModal(false); setActive("stories");
   };
