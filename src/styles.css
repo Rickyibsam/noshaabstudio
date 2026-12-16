@@ -34,3 +34,16 @@
 .idea-card .primary{align-self:flex-start}
 @media(max-width:1050px){.idea-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.idea-grid{grid-template-columns:1fr}.idea-toolbar{align-items:stretch}.idea-filters{gap:5px}.filter-chip{padding:7px 9px}}
+
+/* Structured Script Writer */
+.writer-layout{display:grid;grid-template-columns:minmax(280px,.85fr) minmax(0,1.15fr);gap:14px;align-items:start}
+.writer-brief,.writer-result{padding:19px}
+.writer-brief h2,.writer-result h2{font:700 15px Manrope;margin:0 0 15px}
+.writer-brief label{display:block;font-size:10px;color:#aeb4bd;margin:13px 0 7px}
+.writer-premise{min-height:145px;resize:vertical;line-height:1.6;font-family:inherit}
+.writer-options{display:grid;grid-template-columns:1fr 1fr  .8fr;gap:9px;margin:4px 0 18px}
+.writer-options label{margin-top:7px}
+.writer-output{min-height:490px;resize:vertical;line-height:1.7;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11px}
+.writer-save-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:13px}
+@media(max-width:900px){.writer-layout{grid-template-columns:1fr}.writer-output{min-height:350px}}
+@media(max-width:480px){.writer-options{grid-template-columns:1fr 1fr}.writer-save-row{align-items:flex-start;flex-direction:column}}
