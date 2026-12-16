@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Activity, BookOpen, Clapperboard, Film, Headphones, Lightbulb, Menu, Plus, Search, Settings, Youtube, Languages, X } from "lucide-react";
+import { Activity, BookOpen, Clapperboard, Film, Headphones, Lightbulb, Plus, Search, Settings, Youtube, Languages, X } from "lucide-react";
 
 type Story = { id: number; title: string; language: string; status: string; date: string };
 const labels = {
