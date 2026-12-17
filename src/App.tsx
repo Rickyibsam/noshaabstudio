@@ -47,6 +47,24 @@ const CATEGORY_IMAGES: Record<string,string> = {
   "Kids Learning":"https://images.unsplash.com/photo-1503454537195-1dcabb73ffb9?auto=format&fit=crop&w=900&q=82",
   "Animated Action":"https://images.unsplash.com/photo-1535223289827-42f1e9919769?auto=format&fit=crop&w=900&q=82"
 };
+const BIBLE_STORY_PRESETS = [
+  {category:"Christmas",title:"The Birth of Jesus",book:"Luke",reference:"Luke 2:1-20",summary:"Jesus is born in Bethlehem; the shepherds hear the good news."},
+  {category:"Christmas",title:"The Angel Gabriel Visits Mary",book:"Luke",reference:"Luke 1:26-38",summary:"Gabriel announces the birth of Jesus to Mary."},
+  {category:"Christmas",title:"Joseph's Dream",book:"Matthew",reference:"Matthew 1:18-25",summary:"Joseph receives the message about Mary's child."},
+  {category:"Christmas",title:"The Journey of the Wise Men",book:"Matthew",reference:"Matthew 2:1-12",summary:"The Magi follow the star and visit Jesus."},
+  {category:"Christmas",title:"The Flight into Egypt",book:"Matthew",reference:"Matthew 2:13-18",summary:"Joseph takes Mary and Jesus to Egypt after the warning."},
+  {category:"Christmas",title:"The Return to Nazareth",book:"Matthew",reference:"Matthew 2:19-23",summary:"The family returns and settles in Nazareth."},
+  {category:"Christmas Prophecy",title:"The Sign of Immanuel",book:"Isaiah",reference:"Isaiah 7:14",summary:"An Old Testament prophecy often connected with the Christmas story; read in its original context."},
+  {category:"Christmas Prophecy",title:"The Promised Child and Prince of Peace",book:"Isaiah",reference:"Isaiah 9:6-7",summary:"A prophetic passage about the promised child and his reign."},
+  {category:"Christmas Prophecy",title:"The Ruler from Bethlehem",book:"Micah",reference:"Micah 5:2-5",summary:"The prophecy concerning a ruler coming from Bethlehem."},
+  {category:"Old Testament",title:"Creation",book:"Genesis",reference:"Genesis 1:1-2:3",summary:"The biblical account of creation."},
+  {category:"Old Testament",title:"Noah and the Ark",book:"Genesis",reference:"Genesis 6:9-9:17",summary:"Noah, the flood and God's covenant."},
+  {category:"Old Testament",title:"Moses and the Burning Bush",book:"Exodus",reference:"Exodus 3:1-4:17",summary:"God calls Moses."},
+  {category:"Old Testament",title:"David and Goliath",book:"1 Samuel",reference:"1 Samuel 17:1-58",summary:"David faces Goliath."},
+  {category:"New Testament",title:"The Good Samaritan",book:"Luke",reference:"Luke 10:25-37",summary:"Jesus teaches through the parable of the Good Samaritan."},
+  {category:"New Testament",title:"The Prodigal Son",book:"Luke",reference:"Luke 15:11-32",summary:"Jesus tells the parable of a father and his returning son."},
+  {category:"New Testament",title:"The Resurrection of Jesus",book:"Matthew",reference:"Matthew 28:1-10",summary:"The women discover the empty tomb and meet the risen Jesus."}
+];
 const PROTESTANT_BIBLE_BOOKS = ["Genesis","Exodus","Leviticus","Numbers","Deuteronomy","Joshua","Judges","Ruth","1 Samuel","2 Samuel","1 Kings","2 Kings","1 Chronicles","2 Chronicles","Ezra","Nehemiah","Esther","Job","Psalms","Proverbs","Ecclesiastes","Song of Solomon","Isaiah","Jeremiah","Lamentations","Ezekiel","Daniel","Hosea","Joel","Amos","Obadiah","Jonah","Micah","Nahum","Habakkuk","Zephaniah","Haggai","Zechariah","Malachi","Matthew","Mark","Luke","John","Acts","Romans","1 Corinthians","2 Corinthians","Galatians","Ephesians","Philippians","Colossians","1 Thessalonians","2 Thessalonians","1 Timothy","2 Timothy","Titus","Philemon","Hebrews","James","1 Peter","2 Peter","1 John","2 John","3 John","Jude","Revelation"];
 const labels = {
   en: { dashboard:"Dashboard", ideas:"Story Ideas", bible:"Holy Bible Stories", stories:"Story Library", voice:"Voice Studio", videos:"Video Studio", publisher:"Publisher", analytics:"Analytics", settings:"Settings", writer:"Script Writer", welcome:"Turn original stories into videos.", sub:"Plan, write, produce and publish English and Urdu stories from one place.", create:"New story", search:"Search stories…", pipeline:"Production pipeline", quick:"Quick actions", recent:"Recent stories", empty:"No stories yet. Create your first story.", title:"Story title", language:"Language", cancel:"Cancel", save:"Save draft", draft:"Draft", preview:"Phase 1 preview · Local browser storage" },
