@@ -160,7 +160,7 @@ async function saveConnectedAccount(workspaceId, provider, accountId, accountNam
   const encrypted = encryptCredentials(credentials);
   const settings = { account_name: accountName || null, username: username || null, ...extra };
   await pool.query(
-    "INSERT INTO public.integrations(workspace_id,provider,external_account_id,status,settings,credentials_encrypted,token_expires_at,last_verified_at,updated_at) VALUES($1,$2,$3,'connected',$4::jsonb,$5,$6,now(),now())",
+    "INSERT INTO public.integrations(workspace_id,provider,external_account_id,status,settings,credentials_encrypted,token_expires_at,last_verified_at,updated_at) VALUES($1,$2,$3,'connected',$4::jsonb,$5,$6,now(),now()) ON CONFLICT (workspace_id,provider,external_account_id) DO UPDATE SET status='connected',settings=EXCLUDED.settings,credentials_encrypted=EXCLUDED.credentials_encrypted,token_expires_at=EXCLUDED.token_expires_at,last_verified_at=now(),updated_at=now()",
     [workspaceId,provider,accountId,JSON.stringify(settings),encrypted,expiresIn ? new Date(Date.now()+Number(expiresIn)*1000) : null]
   );
 }
