@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { createStory, deleteStory as deleteCloudStory, generateScript, getStories, updateStory } from "./storyApi";
+import { createStory, deleteStory as deleteCloudStory, generateScript, getStories, updateStory, getConnectedAccounts } from "./storyApi";
 import { Activity, BookOpen, Clapperboard, Film, Headphones, Lightbulb, Plus, Search, Settings, Youtube, Languages, X, Pencil, Trash2, Save, FilePenLine } from "lucide-react";
 
 type Story = { id: string | number; title: string; language: string; status: string; date: string; script: string; updatedAt: number };
@@ -96,7 +96,21 @@ export default function App() {
   const [voiceStatus,setVoiceStatus] = useState("Ready for a browser voice preview");
   const [availableVoices,setAvailableVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [videoStoryId,setVideoStoryId] = useState("");
+  const [connectedAccounts,setConnectedAccounts] = useState<Awaited<ReturnType<typeof getConnectedAccounts>>>([]);
+  const [connectionsLoading,setConnectionsLoading] = useState(false);
+  const [connectionsError,setConnectionsError] = useState("");
   const t = labels[lang];
+  useEffect(() => {
+    if (active !== "settings") return;
+    let mounted = true;
+    setConnectionsLoading(true);
+    setConnectionsError("");
+    getConnectedAccounts()
+      .then(accounts => { if (mounted) setConnectedAccounts(accounts); })
+      .catch(error => { if (mounted) setConnectionsError(error instanceof Error ? error.message : "Unable to load connected accounts."); })
+      .finally(() => { if (mounted) setConnectionsLoading(false); });
+    return () => { mounted = false; };
+  }, [active]);
   useEffect(() => {
     if (!("speechSynthesis" in window)) { setVoiceStatus("Speech synthesis is not supported in this browser"); return; }
     const loadVoices = () => setAvailableVoices(window.speechSynthesis.getVoices());
@@ -236,7 +250,28 @@ export default function App() {
         </> : active==="videos" ? <>
           <div className="page-head"><div><div className="eyebrow">VIDEO PRE-PRODUCTION</div><h1>Video Studio</h1><p className="page-subtitle">Prepare a storyboard and subtitle file from a saved script. Actual video rendering is not yet connected.</p></div></div>
           <section className="panel"><div className="panel-head"><div><h2>Choose a story</h2><p>Start with a script from your Story Library.</p></div></div><select className="field" value={videoStoryId || (stories[0]?String(stories[0].id):"")} onChange={e=>setVideoStoryId(e.target.value)}><option value="">Select a story…</option>{stories.map(s=><option key={s.id} value={String(s.id)}>{s.title}</option>)}</select>{selectedVideoStory ? <><div className="story-production-head"><div><b>{selectedVideoStory.title}</b><small>{selectedVideoStory.language} · {selectedVideoStory.script.trim().split(/\s+/).filter(Boolean).length} words</small></div><button className="primary" onClick={exportCaptions} disabled={!selectedVideoStory.script.trim()}>Export subtitles (.srt)</button></div><div className="storyboard">{(videoScenes.length?videoScenes:[selectedVideoStory.script]).map((scene,i)=><article className="scene-card" key={i}><span>SCENE {String(i+1).padStart(2,"0")}</span><p>{scene.slice(0,700)}{scene.length>700?"…":""}</p><small>Suggested visual: establish location · show character action · capture reaction</small></article>)}</div></> : <div className="empty"><Film size={34}/><b>Create a story script first.</b><button className="secondary" onClick={()=>setActive("writer")}>Open Script Writer</button></div>}</section><div className="preview"><span>RENDER STATUS</span> Storyboard and SRT export are available. MP4 rendering, image generation and soundtrack mixing still require a rendering engine and media assets.</div>
-        </> : <div className="module"><div className="eyebrow">NOSHAABSTUDIO MODULE</div><h1>{titleText}</h1><p>{active==="publisher"?"YouTube OAuth publishing is not connected yet. A Google Cloud OAuth client and YouTube Data API configuration are required.":active==="analytics"?"Channel analytics will appear after secure YouTube channel connection and permission approval.":"Workspace preferences and integrations will be expanded in this section."}</p><div className="preview">STORY LIBRARY · SCRIPT WRITER · BROWSER VOICE PREVIEW · STORYBOARD EXPORT AVAILABLE</div></div>}
+        </> : active==="settings" ? <>
+          <div className="page-head"><div><div className="eyebrow">SECURE SOCIAL CONNECTIONS</div><h1>Connected Accounts</h1><p className="page-subtitle">Manage multiple channels and social profiles from one private workspace.</p></div></div>
+          <div className="preview"><span>ACCOUNT SECURITY</span> Public registration is disabled. Social account tokens will be stored server-side only; passwords and access tokens are never requested in this screen.</div>
+          {connectionsError && <div className="writer-error">{connectionsError}</div>}
+          {connectionsLoading ? <div className="empty">Checking your connected accounts…</div> : <div className="idea-grid social-grid">
+            {[
+              {id:"youtube",name:"YouTube",description:"Connect multiple YouTube channels for publishing and channel analytics.",detail:"Google OAuth · YouTube Data API"},
+              {id:"facebook",name:"Facebook Pages",description:"Connect multiple Facebook Pages you manage.",detail:"Meta OAuth · Page publishing permissions"},
+              {id:"instagram",name:"Instagram",description:"Connect Instagram Business or Creator profiles linked to Facebook Pages.",detail:"Meta OAuth · Professional accounts only"},
+              {id:"bilibili",name:"Bilibili",description:"Connect Bilibili creator accounts for video distribution.",detail:"Bilibili Open Platform · developer approval may be required"}
+            ].map(platform => {
+              const accounts = connectedAccounts.filter(account => account.provider.toLowerCase()===platform.id || (platform.id==="facebook" && account.provider.toLowerCase()==="meta_facebook") || (platform.id==="instagram" && account.provider.toLowerCase()==="meta_instagram"));
+              return <article className="idea-card social-card" key={platform.id}>
+                <div className="idea-card-top"><span className="idea-category">{platform.detail}</span><span className="idea-number">{accounts.length} CONNECTED</span></div>
+                <h2>{platform.name}</h2><p>{platform.description}</p>
+                {accounts.length ? <div className="connected-account-list">{accounts.map(account=><div className="connected-account" key={account.id}><b>{account.account_name || account.channel_title || account.username || account.external_account_id || "Connected account"}</b><span className="planned">{account.status}</span></div>)}</div> : <div className="preview"><span>NOT CONNECTED</span>No account authorization is stored for this platform yet.</div>}
+                <small className="modal-note">Multiple accounts supported · {platform.detail}. OAuth app credentials are required before secure account authorization can be activated.</small>
+              </article>;
+            })}
+          </div>}
+          <div className="preview"><span>SECURE CONNECTION DESIGN</span> Each platform account will be stored separately under your private workspace. Disconnecting one account will not affect other accounts or platforms.</div>
+        </> : <div className="module"><div className="eyebrow">NOSHAABSTUDIO MODULE</div><h1>{titleText}</h1><p>{active==="publisher"?"YouTube, Facebook, Instagram and Bilibili publishing will be enabled after their OAuth apps and permissions are configured.":active==="analytics"?"Channel analytics will appear after secure social account connection and permission approval.":"Workspace preferences and integrations will be expanded in this section."}</p><div className="preview">STORY LIBRARY · SCRIPT WRITER · BROWSER VOICE PREVIEW · STORYBOARD EXPORT AVAILABLE</div></div>}
         <footer>NOSHAABSTUDIO · YOUTUBE STORIES WORKSPACE <span>v0.4.0 · STORY PRODUCTION WORKSPACE</span></footer>
       </div>
     </main>
