@@ -220,11 +220,11 @@ async function handleTikTokCallback(code, state) {
   const tokenData = await tokenResponse.json().catch(()=>({}));
   if (!tokenResponse.ok || tokenData?.error || !tokenData?.data?.access_token) throw new Error(tokenData?.error_description || tokenData?.data?.description || "TikTok token exchange failed.");
   const tokens = tokenData.data;
-  const profileResponse = await fetch("https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name,username,avatar_url",{headers:{Authorization:"Bearer "+tokens.access_token}});
+  const profileResponse = await fetch("https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name,avatar_url",{headers:{Authorization:"Bearer "+tokens.access_token}});
   const profileData = await profileResponse.json().catch(()=>({}));
   const profile = profileData?.data?.user;
   if (!profileResponse.ok || !profile?.open_id) throw new Error(profileData?.error?.message || "Could not retrieve the TikTok profile. Check user.info.basic approval.");
-  await saveConnectedAccount(owner.workspace_id,"tiktok",profile.open_id,profile.display_name || profile.username || "TikTok account",profile.username || null,{access_token:tokens.access_token,refresh_token:tokens.refresh_token || null,open_id:profile.open_id,scope:tokens.scope || "user.info.basic"},tokens.expires_in,{avatar_url:profile.avatar_url || null});
+  await saveConnectedAccount(owner.workspace_id,"tiktok",profile.open_id,profile.display_name || "TikTok account",null,{access_token:tokens.access_token,refresh_token:tokens.refresh_token || null,open_id:profile.open_id,scope:tokens.scope || "user.info.basic"},tokens.expires_in,{avatar_url:profile.avatar_url || null});
 }
 
 async function handler(req, res) {
