@@ -62,3 +62,19 @@ export async function generateScript(input: { title: string; premise: string; ge
   if (!response.ok) throw new Error(result?.error || `AI generation failed (${response.status}).`);
   return result as { script: string; model: string };
 }
+
+export type ConnectedAccount = {
+  id: string;
+  provider: string;
+  external_account_id: string | null;
+  status: string;
+  account_name: string | null;
+  username: string | null;
+  channel_title: string | null;
+  updated_at: string;
+};
+
+export async function getConnectedAccounts(): Promise<ConnectedAccount[]> {
+  const result = await request<{ integrations: ConnectedAccount[] }>("integrations");
+  return result?.integrations ?? [];
+}
