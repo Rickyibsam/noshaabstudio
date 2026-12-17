@@ -236,7 +236,7 @@ async function handler(req, res) {
     catch { return send(res, 503, { ok: false, error: "Database unavailable" }); }
   }
   if (req.method === "GET" && url.pathname.startsWith("/oauth/")) {
-    const match = url.pathname.match(/^\/oauth\/(youtube|meta)\/callback$/);
+    const match = url.pathname.match(/^\/oauth\/(youtube|meta|tiktok)\/callback$/);
     if (!match) return send(res,404,{error:"OAuth callback not found."});
     const provider = match[1] === "meta" ? "facebook" : match[1] === "tiktok" ? "tiktok" : "youtube";
     if (url.searchParams.get("error")) return res.writeHead(302,{Location:FRONTEND_ORIGIN+"/?oauth_error="+encodeURIComponent(url.searchParams.get("error_description") || url.searchParams.get("error"))}).end();
@@ -245,7 +245,8 @@ async function handler(req, res) {
       const state = url.searchParams.get("state") || "";
       if (!code) throw new Error("The platform did not return an authorization code.");
       if (provider === "youtube") await handleYouTubeCallback(code,state);
-      else if (provider === "tiktok") await handleTikTokCallback(code,state);\n      else await handleMetaCallback(code,state);
+      else if (provider === "tiktok") await handleTikTokCallback(code,state);
+      else await handleMetaCallback(code,state);
       return res.writeHead(302,{Location:FRONTEND_ORIGIN+"/?connected="+provider}).end();
     } catch (error) {
       const message = error instanceof Error ? error.message : "Social account authorization failed.";
