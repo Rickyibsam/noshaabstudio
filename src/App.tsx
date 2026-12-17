@@ -133,13 +133,29 @@ export default function App() {
       try {
         let remote = await getStories();
         if (remote) {
-          const unsynced = stories.filter(draft => typeof draft.id === "number");
-          for (const draft of unsynced) {
-            await createStory({ title: draft.title, language: draft.language, script: draft.script });
+          // Upload only the local-only drafts captured at sync start. Track successful
+          // uploads so a draft created while the request is in flight is never lost.
+          const pendingAtStart = stories.filter(draft => typeof draft.id === "number");
+          const uploadedIds = new Set<number>();
+          for (const draft of pendingAtStart) {
+            const saved = await createStory({ title: draft.title, language: draft.language, script: draft.script });
+            if (saved) uploadedIds.add(Number(draft.id));
           }
-          if (unsynced.length) remote = await getStories();
+          if (uploadedIds.size) remote = await getStories();
+          if (active && remote) {
+            setStories(current => {
+              const stillPending = current.filter(draft =>
+                typeof draft.id === "number" && !uploadedIds.has(Number(draft.id))
+              );
+              const remoteIds = new Set(remote!.map(story => String(story.id)));
+              const pendingIds = new Set(stillPending.map(story => String(story.id)));
+              return [...stillPending, ...remote!.filter(story =>
+                !pendingIds.has(String(story.id)) && remoteIds.has(String(story.id))
+              )];
+            });
+            setCloudStatus(uploadedIds.size ? "Cloud library synced · local drafts preserved" : "Cloud library synced");
+          }
         }
-        if (active && remote) { setStories(remote); setCloudStatus("Cloud library synced"); }
       } catch {
         if (active) setCloudStatus("Offline cache · cloud sync unavailable");
       }
