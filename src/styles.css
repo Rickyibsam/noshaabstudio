@@ -47,3 +47,17 @@
 .writer-save-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:13px}
 @media(max-width:900px){.writer-layout{grid-template-columns:1fr}.writer-output{min-height:350px}}
 @media(max-width:480px){.writer-options{grid-template-columns:1fr 1fr}.writer-save-row{align-items:flex-start;flex-direction:column}}
+
+/* Voice and video production workspaces */
+.studio-actions{display:flex;gap:8px;align-items:center}
+.story-production-head{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:20px 0 14px;padding:14px 0;border-bottom:1px solid #30343c}
+.story-production-head b,.story-production-head small{display:block}
+.story-production-head b{font-size:13px;color:#eee}
+.story-production-head small{font-size:9px;color:#858b95;margin-top:5px}
+.storyboard{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:14px}
+.scene-card{min-width:0;padding:15px;background:#20232a;border:1px solid #353a44;border-radius:9px}
+.scene-card>span{font-size:9px;letter-spacing:1.2px;color:#d1ad6b;font-weight:700}
+.scene-card p{font-size:10px;line-height:1.7;color:#c2c5cb;white-space:pre-wrap;overflow-wrap:anywhere}
+.scene-card small{font-size:9px;line-height:1.5;color:#7f8995}
+input[type=range].field{padding:8px 0;accent-color:#c5a059}
+@media(max-width:650px){.story-production-head{align-items:flex-start;flex-direction:column}.storyboard{grid-template-columns:1fr}.studio-actions{width:100%}.studio-actions button{flex:1;justify-content:center}}
