@@ -68,7 +68,7 @@ async function generateScript(body) {
   const base = process.env.NEON_AI_GATEWAY_BASE_URL;
   const key = process.env.NEON_AI_GATEWAY_TOKEN;
   if (!base || !key) throw new Error("AI Gateway credentials are not configured.");
-  const modelsResponse = await fetch(base.replace(/\\/$/, "") + "/v1/models", { headers: { Authorization: "Bearer " + key } });
+  const modelsResponse = await fetch((base.endsWith("/") ? base.slice(0,-1) : base) + "/v1/models", { headers: { Authorization: "Bearer " + key } });
   const catalog = await modelsResponse.json().catch(() => ({}));
   if (!modelsResponse.ok) throw new Error("Could not load the AI model catalogue.");
   const models = Array.isArray(catalog.data) ? catalog.data : [];
@@ -89,7 +89,7 @@ async function generateScript(body) {
     format.toLowerCase().includes("short") ? "Target 45–60 seconds with immediate hook." : "Create a substantial long-form YouTube story with a complete beginning, middle and ending.",
     "Use scene format: SCENE 01 — TITLE, VISUAL, NARRATION, DIALOGUE, AUDIO / TRANSITION."
   ].join("\\n\\n");
-  const response = await fetch(base.replace(/\\/$/, "") + "/v1/chat/completions", {
+  const response = await fetch((base.endsWith("/") ? base.slice(0,-1) : base) + "/v1/chat/completions", {
     method:"POST", headers:{Authorization:"Bearer "+key,"Content-Type":"application/json"},
     body:JSON.stringify({model:model.id,messages:[{role:"system",content:"You are an expert original YouTube story writer."},{role:"user",content:prompt}],max_tokens:format.toLowerCase().includes("short")?1800:6500,temperature:0.75})
   });
