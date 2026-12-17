@@ -76,10 +76,11 @@ async function generateScript(body) {
   const enabled = models.filter(m => m.enabled !== false && !m.unavailable_reason);
   if (!enabled.length) throw new Error("AI Gateway has no enabled models. Add prepaid AI credits in Neon Billing.");
   const model = enabled.find(m => /gpt-5-mini|claude-haiku|gemini.*flash/i.test(m.id || m.name || "")) || enabled[0];
+  const isBibleStory = String(body.genre || "").toLowerCase() === "bible story";
   const format = String(body.format || "Long-form").slice(0,40);
   const language = String(body.language || "English").slice(0,40);
   const prompt = [
-    "Write an original, production-ready YouTube story script. Do not imitate living writers or reproduce copyrighted works.",
+    isBibleStory ? "Create a reverent, Scripture-faithful Protestant Bible story adaptation for a Christian audience. Do not invent or embellish biblical facts." : "Write an original, production-ready YouTube story script. Do not imitate living writers or reproduce copyrighted works.",
     "Include a compelling opening hook, character motivations, scene headings, visual direction, natural dialogue, narration, transitions and a satisfying ending.",
     "Title: " + String(body.title || "Untitled").slice(0,160),
     "Premise: " + String(body.premise || "").slice(0,6000),
@@ -88,11 +89,11 @@ async function generateScript(body) {
     "Format: " + format,
     "Target scenes: " + Math.max(3,Math.min(12,Number(body.scenes)||5)),
     format.toLowerCase().includes("short") ? "Target 45–60 seconds with immediate hook." : "Create a substantial long-form YouTube story with a complete beginning, middle and ending.",
-    "Use scene format: SCENE 01 — TITLE, VISUAL, NARRATION, DIALOGUE, AUDIO / TRANSITION."
+    isBibleStory ? "STRICT BIBLE ACCURACY: Use only the supplied Protestant Bible book/chapter/verse passage. Preserve its sequence and meaning. Never invent events, characters, motives, dialogue, dates, places, miracles or quotations. Do not present paraphrase as a direct quotation. Clearly label any visual staging as imaginative and not stated in Scripture. Mark uncertain or absent details [NOT STATED IN SCRIPTURE]. Add the precise Scripture reference to every scene and a final verse-by-verse source checklist. Include a clear human-review warning; never claim the output is error-free or Scripture-verified." : "Use scene format: SCENE 01 — TITLE, VISUAL, NARRATION, DIALOGUE, AUDIO / TRANSITION."
   ].join("\\n\\n");
   const response = await fetch((base.endsWith("/") ? base.slice(0,-1) : base) + "/v1/chat/completions", {
     method:"POST", headers:{Authorization:"Bearer "+key,"Content-Type":"application/json"},
-    body:JSON.stringify({model:model.id,messages:[{role:"system",content:"You are an expert original YouTube story writer."},{role:"user",content:prompt}],max_tokens:format.toLowerCase().includes("short")?1800:6500,temperature:0.75})
+    body:JSON.stringify({model:model.id,messages:[{role:"system",content:isBibleStory?"You are a careful Protestant Bible story adaptation assistant. Biblical accuracy is more important than drama. Do not add anything unsupported by the cited passage.":"You are an expert original YouTube story writer."},{role:"user",content:prompt}],max_tokens:format.toLowerCase().includes("short")?1800:6500,temperature:isBibleStory?0.2:0.75})
   });
   const result = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(result?.error?.message || result?.message || "AI generation failed.");
