@@ -275,7 +275,7 @@ async function handler(req, res) {
       const state = await createOAuthState(userId,workspace.id,provider==="instagram"?"facebook":provider);
       const authUrl = new URL(cfg.authorize);
       authUrl.search = new URLSearchParams({
-        client_id:cfg.clientId,client_key:cfg.clientId,response_type:"code",redirect_uri:cfg.redirect,scope:cfg.scopes.join(","),
+        ...(provider==="tiktok"?{client_key:cfg.clientId}:{client_id:cfg.clientId}),response_type:"code",redirect_uri:cfg.redirect,scope:cfg.scopes.join(","),
         state, ...(provider==="youtube"?{access_type:"offline",include_granted_scopes:"true",prompt:"consent"}:{})
       }).toString();
       return send(res,200,{authorization_url:authUrl.toString()});
