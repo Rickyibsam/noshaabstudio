@@ -179,7 +179,7 @@ export default function App() {
     void sync();
     return () => { active = false; };
   }, []);
-  const connectSocialAccount = async (provider:"youtube"|"facebook"|"instagram"|"bilibili") => {
+  const connectSocialAccount = async (provider:"youtube"|"facebook"|"instagram"|"bilibili"|"tiktok") => {
     setConnectingPlatform(provider);
     setConnectionMessage("");
     try {
@@ -273,20 +273,21 @@ export default function App() {
               {id:"youtube",name:"YouTube",description:"Connect multiple YouTube channels for publishing and channel analytics.",detail:"Google OAuth · YouTube Data API"},
               {id:"facebook",name:"Facebook Pages",description:"Connect multiple Facebook Pages you manage.",detail:"Meta OAuth · Page publishing permissions"},
               {id:"instagram",name:"Instagram",description:"Connect Instagram Business or Creator profiles linked to Facebook Pages.",detail:"Meta OAuth · Professional accounts only"},
-              {id:"bilibili",name:"Bilibili",description:"Connect Bilibili creator accounts for video distribution.",detail:"Bilibili Open Platform · developer approval may be required"}
+              {id:"bilibili",name:"Bilibili",description:"Connect Bilibili creator accounts for video distribution.",detail:"Bilibili Open Platform · developer approval may be required"},
+              {id:"tiktok",name:"TikTok",description:"Connect multiple TikTok creator accounts for profile access and approved publishing workflows.",detail:"TikTok Login Kit · user.info.basic"}
             ].map(platform => {
               const accounts = connectedAccounts.filter(account => account.provider.toLowerCase()===platform.id || (platform.id==="facebook" && account.provider.toLowerCase()==="meta_facebook") || (platform.id==="instagram" && account.provider.toLowerCase()==="meta_instagram"));
               return <article className="idea-card social-card" key={platform.id}>
                 <div className="idea-card-top"><span className="idea-category">{platform.detail}</span><span className="idea-number">{accounts.length} CONNECTED</span></div>
                 <h2>{platform.name}</h2><p>{platform.description}</p>
                 {accounts.length ? <div className="connected-account-list">{accounts.map(account=><div className="connected-account" key={account.id}><b>{account.account_name || account.channel_title || account.username || account.external_account_id || "Connected account"}</b><span className="planned">{account.status}</span></div>)}</div> : <div className="preview"><span>NOT CONNECTED</span>No account authorization is stored for this platform yet.</div>}
-                <button className="secondary social-connect" onClick={()=>connectSocialAccount(platform.id as "youtube"|"facebook"|"instagram"|"bilibili")} disabled={connectingPlatform===platform.id || platform.id==="bilibili"}>{connectingPlatform===platform.id?"Connecting…":platform.id==="bilibili"?"Bilibili app approval required":"Connect "+platform.name}</button>
-                <small className="modal-note">Multiple accounts supported · {platform.detail}. {platform.id==="bilibili"?"Bilibili requires an approved Open Platform application.":"Use Connect to authorize another account; each channel or Page is stored independently."}</small>
+                <button className="secondary social-connect" onClick={()=>connectSocialAccount(platform.id as "youtube"|"facebook"|"instagram"|"bilibili"|"tiktok")} disabled={connectingPlatform===platform.id || platform.id==="bilibili"}>{connectingPlatform===platform.id?"Connecting…":platform.id==="bilibili"?"Bilibili app approval required":"Connect "+platform.name}</button>
+                <small className="modal-note">Multiple accounts supported · {platform.detail}. {platform.id==="bilibili"?"Bilibili requires an approved Open Platform application.":platform.id==="tiktok"?"TikTok developer approval and Login Kit credentials are required; each authorized profile is stored separately.":"Use Connect to authorize another account; each channel or Page is stored independently."}</small>
               </article>;
             })}
           </div>}
           <div className="preview"><span>SECURE CONNECTION DESIGN</span> Each platform account will be stored separately under your private workspace. Disconnecting one account will not affect other accounts or platforms.</div>
-        </> : <div className="module"><div className="eyebrow">NOSHAABSTUDIO MODULE</div><h1>{titleText}</h1><p>{active==="publisher"?"YouTube, Facebook, Instagram and Bilibili publishing will be enabled after their OAuth apps and permissions are configured.":active==="analytics"?"Channel analytics will appear after secure social account connection and permission approval.":"Workspace preferences and integrations will be expanded in this section."}</p><div className="preview">STORY LIBRARY · SCRIPT WRITER · BROWSER VOICE PREVIEW · STORYBOARD EXPORT AVAILABLE</div></div>}
+        </> : <div className="module"><div className="eyebrow">NOSHAABSTUDIO MODULE</div><h1>{titleText}</h1><p>{active==="publisher"?"YouTube, Facebook, Instagram, TikTok and Bilibili publishing will be enabled after their OAuth apps and permissions are configured.":active==="analytics"?"Channel analytics will appear after secure social account connection and permission approval.":"Workspace preferences and integrations will be expanded in this section."}</p><div className="preview">STORY LIBRARY · SCRIPT WRITER · BROWSER VOICE PREVIEW · STORYBOARD EXPORT AVAILABLE</div></div>}
         <footer>NOSHAABSTUDIO · YOUTUBE STORIES WORKSPACE <span>v0.4.0 · STORY PRODUCTION WORKSPACE</span></footer>
       </div>
     </main>
