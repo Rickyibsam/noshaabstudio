@@ -136,3 +136,6 @@ footer{border-color:#292f39;color:#737d89}
 .connected-account { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 12px; border:1px solid var(--line,rgba(255,255,255,.1)); border-radius:12px; background:rgba(255,255,255,.025); }
 .connected-account b { font-size:13px; overflow-wrap:anywhere; }
 @media (max-width:760px) { .social-grid { grid-template-columns:1fr; } }
+
+.social-connect { width:100%; justify-content:center; margin-top:2px; }
+.social-connect:disabled { opacity:.58; cursor:not-allowed; }
