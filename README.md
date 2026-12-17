@@ -1,41 +1,54 @@
-# Noshaabstudio — Phase 1 Foundation
+# Noshaabstudio
 
-Noshaabstudio is a bilingual (English/Urdu) YouTube story-production workspace. This repository contains the Phase 1 frontend foundation, not a finished automated video-production or publishing service.
+Noshaabstudio is a bilingual (English/Urdu) YouTube story-production workspace for developing stories, scripts, narration, videos, and publishing workflows.
 
-## Included
-- Responsive dark-and-gold creator dashboard
-- English / Urdu interface toggle
-- Story Library with create-draft interaction
-- Workflow overview and scaffolded Ideas, Voice, Video, Publisher, Analytics, and Settings areas
-- Starter PostgreSQL schema for a separate Noshaabstudio Neon database
-- React + TypeScript + Vite
-- GitHub Actions build verification and Cloudflare Pages deployment workflow
+## Deployment
+
+The frontend is deployed as a Render Static Site from the `main` branch.
+
+- Build command: `npm install && npm run build`
+- Publish directory: `dist`
+- Live site: https://noshaabstudio.onrender.com
+
+Render automatically builds and deploys each commit pushed to `main`.
 
 ## Local development
+
 ```bash
 npm install
 npm run dev
-``
+```
 
 ## Build
+
 ```bash
 npm run build
-``
+```
 
-## Cloudflare Pages
-The repository includes `.github/workflows/deploy-cloudflare.yml`. On pushes to `main`, it builds the Vite app and deploys `dist/` to the Cloudflare Pages project `noshaabstudio`.
+## Authentication
 
-Add these repository secrets under **Settings → Secrets and variables → Actions**:
-- `CLOUDFLARE_API_TOKEN` — token with Cloudflare Pages edit permissions.
-- `CLOUDFLARE_ACCOUNT_ID` — your Cloudflare account ID.
+Neon Managed Auth (Better Auth) is provisioned on the separate Noshaabstudio Neon project. The Vite frontend reads the public Auth URL from `VITE_NEON_AUTH_URL`.
 
-No Cloudflare credentials belong in source files. If the secrets are absent, the build runs but deployment is skipped.
+Set this variable in the Render Static Site environment:
 
-## Current limitations
-- Authentication and workspace access control are not implemented.
-- Story drafts are held in browser memory and are not yet persisted to Neon.
-- Voice generation, video rendering, YouTube OAuth, and automatic publishing are not implemented.
-- Dashboard metrics are preview data.
+- `VITE_NEON_AUTH_URL` — Neon Auth base URL for the Noshaabstudio production branch.
+
+Never put database connection strings, server secrets, or private API keys in `VITE_*` variables or committed source files.
+
+## Current capabilities
+
+- Responsive creator dashboard with English/Urdu interface toggle.
+- Curated Story Ideas and a template-based Script Writer.
+- Story Library with local browser draft create/edit/delete/search.
+- Neon Auth sign-up and sign-in foundation.
+
+## Next milestones
+
+- Secure workspace membership and cloud story persistence in Neon.
+- Story scene editor and production status workflow.
+- AI voice generation and video rendering integrations.
+- YouTube OAuth, publishing, and analytics.
 
 ## Database
-`database/schema.sql` is a starter schema for the separate Noshaabstudio Neon project. Never apply it to OIKOS ERP. Store database credentials only as server-side secrets; do not commit them.
+
+The Neon project named `Noshaabstudio` is separate from OIKOS ERP. Never apply Noshaabstudio migrations to OIKOS.
