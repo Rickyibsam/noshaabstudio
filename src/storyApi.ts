@@ -46,3 +46,9 @@ export async function updateStory(id: string, input: StoryInput): Promise<CloudS
 export async function deleteStory(id: string): Promise<void> {
   await request<{ ok: boolean }>(`stories/${encodeURIComponent(id)}`, "DELETE");
 }
+
+export async function generateScript(input: { title: string; premise: string; genre: string; language: string; scenes: number; format: string }): Promise<{ script: string; model: string }> {
+  const result = await request<{ script: string; model: string }>("generate", "POST", input);
+  if (!result?.script) throw new Error("AI script generation is unavailable. You can still build an editable outline.");
+  return result;
+}
