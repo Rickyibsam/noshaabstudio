@@ -46,7 +46,7 @@ export default function App() {
   const [title,setTitle] = useState("");
   const [script,setScript] = useState("");
   const [storyLang,setStoryLang] = useState("English");
-  const [editingId,setEditingId] = useState<number|null>(null);
+  const [editingId,setEditingId] = useState<string|number|null>(null);
   const [ideaCategory,setIdeaCategory] = useState("All");
   const [ideaSearch,setIdeaSearch] = useState("");
   const [writerTitle,setWriterTitle] = useState("");
