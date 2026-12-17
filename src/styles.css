@@ -66,3 +66,12 @@ input[type=range].field{padding:8px 0;accent-color:#c5a059}
 .writer-generate{margin-top:14px;flex-wrap:wrap}
 .writer-error{margin-top:12px;padding:11px 13px;border:1px solid #745050;background:#302020;border-radius:7px;color:#e5a6a6;font-size:10px;line-height:1.5}
 @media(max-width:480px){.writer-options{grid-template-columns:1fr 1fr}}
+
+/* Category artwork for Story Ideas */
+.idea-card{overflow:hidden;padding:0}
+.idea-cover{height:150px;flex-shrink:0;background-size:cover;background-position:center;position:relative;border-bottom:1px solid #383b42}
+.idea-cover span{position:absolute;left:15px;bottom:13px;padding:6px 10px;border:1px solid #ffffff45;border-radius:20px;background:#111318bb;color:#f1e5ce;font-size:9px;letter-spacing:.8px;text-transform:uppercase;backdrop-filter:blur(6px)}
+.idea-card>.idea-card-top,.idea-card>h2,.idea-card>p,.idea-card>.idea-beats,.idea-card>.primary{margin-left:17px;margin-right:17px}
+.idea-card>.idea-card-top{margin-top:15px}
+.idea-card>.primary{margin-bottom:17px}
+@media(max-width:560px){.idea-cover{height:175px}}
