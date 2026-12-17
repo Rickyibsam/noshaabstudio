@@ -1,0 +1,48 @@
+import { authClient } from "./authClient";
+
+type StoryInput = { title: string; language: string; script: string };
+export type CloudStory = {
+  id: string;
+  title: string;
+  language: string;
+  status: string;
+  date: string;
+  script: string;
+  updatedAt: number;
+};
+
+const apiUrl = import.meta.env.VITE_NEON_STORIES_API_URL;
+
+async function request<T>(path: string, method = "GET", body?: unknown): Promise<T | null> {
+  if (!apiUrl || !authClient) return null;
+  const tokenResult: any = await authClient.token();
+  const token = tokenResult?.data?.token;
+  if (!token) throw new Error(tokenResult?.error?.message || "Your secure session token is unavailable.");
+  const response = await fetch(new URL(path.replace(/^\//, ""), apiUrl.endsWith("/") ? apiUrl : apiUrl + "/"), {
+    method,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...(body ? { "Content-Type": "application/json" } : {}),
+    },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result?.error || `Story service error (${response.status}).`);
+  return result as T;
+}
+
+export async function getStories(): Promise<CloudStory[] | null> {
+  const result = await request<{ stories: CloudStory[] }>("stories");
+  return result?.stories ?? null;
+}
+export async function createStory(input: StoryInput): Promise<CloudStory | null> {
+  const result = await request<{ story: CloudStory }>("stories", "POST", input);
+  return result?.story ?? null;
+}
+export async function updateStory(id: string, input: StoryInput): Promise<CloudStory | null> {
+  const result = await request<{ story: CloudStory }>(`stories/${encodeURIComponent(id)}`, "PATCH", input);
+  return result?.story ?? null;
+}
+export async function deleteStory(id: string): Promise<void> {
+  await request<{ ok: boolean }>(`stories/${encodeURIComponent(id)}`, "DELETE");
+}
