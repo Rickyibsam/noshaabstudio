@@ -114,6 +114,7 @@ function mapStory(row) {
 
 const API_ORIGIN = process.env.PUBLIC_API_URL || "https://noshaabstudio-api.onrender.com";
 const FRONTEND_ORIGIN = "https://noshaabstudio.onrender.com";
+const AI_FUNCTION_URL = "https://br-sparkling-voice-befmzfax-storysafer.compute.c-9.us-east-2.aws.neon.tech/generate";
 const TOKEN_KEY = process.env.TOKEN_ENCRYPTION_KEY || "";
 
 function encryptCredentials(value) {
@@ -262,8 +263,23 @@ async function handler(req, res) {
     if (req.method === "POST" && url.pathname === "/generate") {
       const body = await readBody(req);
       if (!String(body.premise || "").trim()) return send(res, 400, { error: "Please enter a story premise." });
-      try { return send(res, 200, await generateScript(body)); }
-      catch (error) { console.error("AI generation failed:", error instanceof Error ? error.message : "unknown"); return send(res, 502, { error: error instanceof Error ? error.message : "AI generation failed." }); }
+      try {
+        const upstream = await fetch(AI_FUNCTION_URL, {
+          method: "POST",
+          headers: { Authorization: req.headers.authorization || "", "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+          signal: AbortSignal.timeout(120000)
+        });
+        const content = await upstream.text();
+        res.writeHead(upstream.status, {
+          "Content-Type": upstream.headers.get("content-type") || "application/json; charset=utf-8",
+          "Cache-Control": "no-store"
+        });
+        return res.end(content);
+      } catch (error) {
+        console.error("AI function proxy failed:", error instanceof Error ? error.message : "unknown");
+        return send(res, 502, { error: "AI generation service is temporarily unreachable. Please try again." });
+      }
     }
     const workspace = await workspaceForUser(userId);
     const connectMatch = url.pathname.match(/^\/integrations\/([a-z]+)\/connect$/);
