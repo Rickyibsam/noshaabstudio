@@ -21,8 +21,10 @@ export default function AuthGate() {
     if (!authClient) { setLoading(false); return; }
     try {
       const result: any = await authClient.getSession();
-      const session = result?.data?.session ?? result?.data;
-      setUser(session?.user ?? null);
+      // Better Auth returns { data: { session, user } }; the user is a
+      // sibling of session, not a property on the session object.
+      const data = result?.data;
+      setUser(data?.user ?? data?.session?.user ?? null);
     } catch {
       setUser(null);
     } finally {
