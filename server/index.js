@@ -129,6 +129,13 @@ async function handler(req, res) {
       catch (error) { console.error("AI generation failed:", error instanceof Error ? error.message : "unknown"); return send(res, 502, { error: error instanceof Error ? error.message : "AI generation failed." }); }
     }
     const workspace = await workspaceForUser(userId);
+    if (req.method === "GET" && url.pathname === "/integrations") {
+      const result = await pool.query(
+        "SELECT id,provider,external_account_id,status,settings->>'account_name' AS account_name,settings->>'username' AS username,settings->>'channel_title' AS channel_title,updated_at FROM public.integrations WHERE workspace_id=$1 ORDER BY created_at DESC",
+        [workspace.id]
+      );
+      return send(res, 200, { integrations: result.rows });
+    }
     if (req.method === "GET" && url.pathname === "/stories") {
       const result = await pool.query("SELECT id,title,language,status,script_json,created_at,updated_at FROM public.stories WHERE workspace_id=$1 ORDER BY updated_at DESC", [workspace.id]);
       return send(res, 200, { stories: result.rows.map(mapStory) });
