@@ -129,6 +129,11 @@ function oauthConfig(provider) {
     redirect: API_ORIGIN + "/oauth/youtube/callback",
     scopes: ["https://www.googleapis.com/auth/youtube.readonly","https://www.googleapis.com/auth/youtube.upload"]
   } : null;
+  if (provider === "tiktok") return process.env.TIKTOK_CLIENT_KEY && process.env.TIKTOK_CLIENT_SECRET ? {
+    clientId: process.env.TIKTOK_CLIENT_KEY, clientSecret: process.env.TIKTOK_CLIENT_SECRET,
+    authorize: "https://www.tiktok.com/v2/auth/authorize/", token: "https://open.tiktokapis.com/v2/oauth/token/",
+    redirect: API_ORIGIN + "/oauth/tiktok/callback", scopes: ["user.info.basic"]
+  } : null;
   if (provider === "facebook" || provider === "instagram") return process.env.META_APP_ID && process.env.META_APP_SECRET ? {
     clientId: process.env.META_APP_ID, clientSecret: process.env.META_APP_SECRET,
     authorize: "https://www.facebook.com/" + (process.env.META_GRAPH_VERSION || "v24.0") + "/dialog/oauth",
@@ -206,6 +211,22 @@ async function handleMetaCallback(code, state) {
   if (!pagesData.data.length) throw new Error("No managed Facebook Pages were found. Instagram must be a Professional account linked to a Facebook Page.");
 }
 
+async function handleTikTokCallback(code, state) {
+  const owner = await consumeOAuthState(state,"tiktok");
+  if (!owner) throw new Error("Authorization expired or invalid. Start the connection again.");
+  const cfg = oauthConfig("tiktok");
+  if (!cfg) throw new Error("TikTok Login Kit credentials are not configured.");
+  const tokenResponse = await fetch(cfg.token,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_key:cfg.clientId,client_secret:cfg.clientSecret,code,grant_type:"authorization_code",redirect_uri:cfg.redirect})});
+  const tokenData = await tokenResponse.json().catch(()=>({}));
+  if (!tokenResponse.ok || tokenData?.error || !tokenData?.data?.access_token) throw new Error(tokenData?.error_description || tokenData?.data?.description || "TikTok token exchange failed.");
+  const tokens = tokenData.data;
+  const profileResponse = await fetch("https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name,username,avatar_url",{headers:{Authorization:"Bearer "+tokens.access_token}});
+  const profileData = await profileResponse.json().catch(()=>({}));
+  const profile = profileData?.data?.user;
+  if (!profileResponse.ok || !profile?.open_id) throw new Error(profileData?.error?.message || "Could not retrieve the TikTok profile. Check user.info.basic approval.");
+  await saveConnectedAccount(owner.workspace_id,"tiktok",profile.open_id,profile.display_name || profile.username || "TikTok account",profile.username || null,{access_token:tokens.access_token,refresh_token:tokens.refresh_token || null,open_id:profile.open_id,scope:tokens.scope || "user.info.basic"},tokens.expires_in,{avatar_url:profile.avatar_url || null});
+}
+
 async function handler(req, res) {
   cors(req, res);
   if (req.method === "OPTIONS") { res.writeHead(204); return res.end(); }
@@ -217,14 +238,14 @@ async function handler(req, res) {
   if (req.method === "GET" && url.pathname.startsWith("/oauth/")) {
     const match = url.pathname.match(/^\/oauth\/(youtube|meta)\/callback$/);
     if (!match) return send(res,404,{error:"OAuth callback not found."});
-    const provider = match[1] === "meta" ? "facebook" : "youtube";
+    const provider = match[1] === "meta" ? "facebook" : match[1] === "tiktok" ? "tiktok" : "youtube";
     if (url.searchParams.get("error")) return res.writeHead(302,{Location:FRONTEND_ORIGIN+"/?oauth_error="+encodeURIComponent(url.searchParams.get("error_description") || url.searchParams.get("error"))}).end();
     try {
       const code = url.searchParams.get("code") || "";
       const state = url.searchParams.get("state") || "";
       if (!code) throw new Error("The platform did not return an authorization code.");
       if (provider === "youtube") await handleYouTubeCallback(code,state);
-      else await handleMetaCallback(code,state);
+      else if (provider === "tiktok") await handleTikTokCallback(code,state);\n      else await handleMetaCallback(code,state);
       return res.writeHead(302,{Location:FRONTEND_ORIGIN+"/?connected="+provider}).end();
     } catch (error) {
       const message = error instanceof Error ? error.message : "Social account authorization failed.";
@@ -246,14 +267,14 @@ async function handler(req, res) {
     const connectMatch = url.pathname.match(/^\/integrations\/([a-z]+)\/connect$/);
     if (req.method === "POST" && connectMatch) {
       const provider = connectMatch[1];
-      if (!["youtube","facebook","instagram","bilibili"].includes(provider)) return send(res,400,{error:"Unsupported platform."});
+      if (!["youtube","facebook","instagram","bilibili","tiktok"].includes(provider)) return send(res,400,{error:"Unsupported platform."});
       if (provider === "bilibili") return send(res,503,{error:"Bilibili requires an approved Open Platform application and its authorized OAuth credentials. Add those after platform approval."});
       const cfg = oauthConfig(provider);
-      if (!cfg) return send(res,503,{error:provider==="youtube"?"Add YOUTUBE_CLIENT_ID and YOUTUBE_CLIENT_SECRET to the API service.":"Add META_APP_ID and META_APP_SECRET to the API service."});
+      if (!cfg) return send(res,503,{error:provider==="youtube"?"Add YOUTUBE_CLIENT_ID and YOUTUBE_CLIENT_SECRET to the API service.":provider==="tiktok"?"Add TIKTOK_CLIENT_KEY and TIKTOK_CLIENT_SECRET to the API service.":"Add META_APP_ID and META_APP_SECRET to the API service."});
       const state = await createOAuthState(userId,workspace.id,provider==="instagram"?"facebook":provider);
       const authUrl = new URL(cfg.authorize);
       authUrl.search = new URLSearchParams({
-        client_id:cfg.clientId,response_type:"code",redirect_uri:cfg.redirect,scope:cfg.scopes.join(","),
+        client_id:cfg.clientId,client_key:cfg.clientId,response_type:"code",redirect_uri:cfg.redirect,scope:cfg.scopes.join(","),
         state, ...(provider==="youtube"?{access_type:"offline",include_granted_scopes:"true",prompt:"consent"}:{})
       }).toString();
       return send(res,200,{authorization_url:authUrl.toString()});
