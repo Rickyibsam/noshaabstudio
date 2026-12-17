@@ -30,8 +30,7 @@ jobs:
       - name: Build application
         run: npm run build
 
-      # GitHub secrets pasted from the Cloudflare dashboard can contain CR/LF
-      # characters. Remove only line breaks before Wrangler reads the token.
+      # Normalize line breaks without exposing the secret in logs.
       - name: Normalize Cloudflare API token
         shell: bash
         run: |
@@ -43,14 +42,8 @@ jobs:
           echo "::add-mask::$TOKEN"
           printf 'CLOUDFLARE_API_TOKEN=%s\n' "$TOKEN" >> "$GITHUB_ENV"
 
-      - name: Create Pages project if needed
-        if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' }}
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ env.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages project create noshaabstudio --production-branch main
-
+      # The Pages project already exists. Do not run "pages project create"
+      # on every deployment: Cloudflare returns 8000002 when it exists.
       - name: Deploy to Cloudflare Pages
         if: ${{ env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' }}
         uses: cloudflare/wrangler-action@v3

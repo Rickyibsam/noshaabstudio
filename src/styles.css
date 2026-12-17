@@ -3,3 +3,47 @@
 @media(max-width:1050px){.sidebar{width:215px}.content{padding:25px 22px}.pipeline{grid-template-columns:repeat(3,1fr)}.hero-art{width:180px}.bottom-grid{grid-template-columns:1fr 1fr}}
 @media(max-width:760px){.sidebar{width:66px;padding:18px 8px}.brand{padding:0 5px 25px}.brand>div:last-child,.workspace,.nav-item span,.side-bottom{display:none}.brand-icon{margin:auto}.nav-item{justify-content:center;padding:12px 0}.topbar{padding:0 14px}.content{padding:18px 14px}.hero{padding:24px;min-height:230px}.hero-art{display:none}.hero h1{font-size:24px}.stats{grid-template-columns:repeat(2,1fr)}.pipeline{grid-template-columns:repeat(2,1fr)}.bottom-grid{grid-template-columns:1fr}.section-heading{margin-top:22px}.top-actions{gap:8px}}
 @media(max-width:420px){.pipeline{grid-template-columns:1fr 1fr}.hero-buttons{flex-wrap:wrap}.hero h1{font-size:21px}.stat-card{padding:12px}.stat-card strong{font-size:21px}footer{font-size:8px}}
+
+/* Story Library v0.2 */
+.story-modal{max-height:calc(100vh - 40px);overflow-y:auto}
+.script-field{min-height:190px;resize:vertical;line-height:1.6;font-family:inherit}
+.story-row{min-width:0}
+.story-info{min-width:0}
+.story-excerpt{font-size:10px;line-height:1.5;color:#858c96;margin:7px 0 0;overflow-wrap:anywhere}
+.story-action{flex-shrink:0;width:32px;height:32px;display:grid;place-items:center;border:1px solid #3b4049;border-radius:7px;background:#22252b;color:#c9cbd0;cursor:pointer}
+.story-action:hover{border-color:#b79558;color:#e0bd7c}
+.story-action.danger:hover{border-color:#a75c5c;color:#e49a9a}
+@media(max-width:560px){.story-row{flex-wrap:wrap;gap:9px}.story-info{flex:1 1 calc(100% - 45px)}.story-row .planned{margin-left:42px}.story-excerpt{width:100%}}
+
+/* Curated Story Ideas */
+.page-subtitle{font-size:11px;color:#9298a2;margin:8px 0 0}
+.idea-toolbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin:20px 0}
+.idea-filters{display:flex;flex-wrap:wrap;gap:7px}
+.filter-chip{border:1px solid #383d46;background:#1b1e24;color:#aeb4bd;border-radius:20px;padding:8px 12px;font-size:10px;cursor:pointer}
+.filter-chip:hover,.filter-chip.selected{border-color:#927749;background:#30291f;color:#e2c58e}
+.idea-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}
+.idea-card{display:flex;flex-direction:column;min-width:0;min-height:280px;padding:17px;background:#191c22;border:1px solid #30343c;border-radius:11px}
+.idea-card-top{display:flex;justify-content:space-between;align-items:center}
+.idea-category{font-size:9px;letter-spacing:1px;text-transform:uppercase;color:#d0b171}
+.idea-number{font-size:10px;color:#656d78}
+.idea-card h2{font:700 15px Manrope;color:#eeeae2;margin:15px 0 8px}
+.idea-card>p{font-size:11px;line-height:1.65;color:#9ba1aa;margin:0 0 15px}
+.idea-beats{margin-top:auto;padding:12px 0 14px;border-top:1px solid #30343c}
+.idea-beats>b{font-size:8px;letter-spacing:1.2px;color:#c4a36b}
+.idea-beats ol{padding-left:17px;margin:8px 0 0;color:#858d98;font-size:9px;line-height:1.8}
+.idea-card .primary{align-self:flex-start}
+@media(max-width:1050px){.idea-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.idea-grid{grid-template-columns:1fr}.idea-toolbar{align-items:stretch}.idea-filters{gap:5px}.filter-chip{padding:7px 9px}}
+
+/* Structured Script Writer */
+.writer-layout{display:grid;grid-template-columns:minmax(280px,.85fr) minmax(0,1.15fr);gap:14px;align-items:start}
+.writer-brief,.writer-result{padding:19px}
+.writer-brief h2,.writer-result h2{font:700 15px Manrope;margin:0 0 15px}
+.writer-brief label{display:block;font-size:10px;color:#aeb4bd;margin:13px 0 7px}
+.writer-premise{min-height:145px;resize:vertical;line-height:1.6;font-family:inherit}
+.writer-options{display:grid;grid-template-columns:1fr 1fr  .8fr;gap:9px;margin:4px 0 18px}
+.writer-options label{margin-top:7px}
+.writer-output{min-height:490px;resize:vertical;line-height:1.7;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11px}
+.writer-save-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:13px}
+@media(max-width:900px){.writer-layout{grid-template-columns:1fr}.writer-output{min-height:350px}}
+@media(max-width:480px){.writer-options{grid-template-columns:1fr 1fr}.writer-save-row{align-items:flex-start;flex-direction:column}}
