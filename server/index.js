@@ -99,7 +99,8 @@ async function generateScript(body) {
   if (typeof script !== "string" || !script.trim()) throw new Error("AI returned an empty script.");
   return {script:script.trim(),model:model.id};
 }
-\nfunction languageCode(value) {
+
+function languageCode(value) {
   const v = String(value || "English").toLowerCase();
   return v.includes("urdu") && v.includes("english") ? "mixed" : v.includes("urdu") ? "ur" : "en";
 }
