@@ -1,4 +1,5 @@
 import http from "node:http";
+import { randomBytes, createHash, createCipheriv } from "node:crypto";
 import { Pool } from "pg";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 
@@ -9,7 +10,7 @@ const pool = new Pool({
   max: 5,
   idleTimeoutMillis: 30000,
   connectionTimeoutMillis: 10000,
-  ssl: process.env.NODE_ENV === "production" ? { rejectUnauthorized: false } : undefined
+  ssl: process.env.NODE_ENV === "production" ? { rejectUnauthorized: true } : undefined
 });
 const jwksUrl = process.env.NEON_AUTH_JWKS_URL;
 const issuer = process.env.NEON_AUTH_BASE_URL ? new URL(process.env.NEON_AUTH_BASE_URL).origin : "";
@@ -109,6 +110,102 @@ function mapStory(row) {
   const script = typeof row.script_json === "string" ? row.script_json : (row.script_json?.text || "");
   return { id: row.id, title: row.title, language: languageLabel(row.language), status: String(row.status || "draft").replace(/^./, c => c.toUpperCase()), date: new Date(row.created_at).toLocaleDateString(), script, updatedAt: new Date(row.updated_at).getTime() };
 }
+
+const API_ORIGIN = process.env.PUBLIC_API_URL || "https://noshaabstudio-api.onrender.com";
+const FRONTEND_ORIGIN = "https://noshaabstudio.onrender.com";
+const TOKEN_KEY = process.env.TOKEN_ENCRYPTION_KEY || "";
+
+function encryptCredentials(value) {
+  if (!/^[a-f0-9]{64}$/i.test(TOKEN_KEY)) throw new Error("Token encryption is not configured.");
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", Buffer.from(TOKEN_KEY, "hex"), iv);
+  const encrypted = Buffer.concat([cipher.update(JSON.stringify(value), "utf8"), cipher.final()]);
+  return ["v1", iv.toString("base64url"), cipher.getAuthTag().toString("base64url"), encrypted.toString("base64url")].join(".");
+}
+function oauthConfig(provider) {
+  if (provider === "youtube") return process.env.YOUTUBE_CLIENT_ID && process.env.YOUTUBE_CLIENT_SECRET ? {
+    clientId: process.env.YOUTUBE_CLIENT_ID, clientSecret: process.env.YOUTUBE_CLIENT_SECRET,
+    authorize: "https://accounts.google.com/o/oauth2/v2/auth", token: "https://oauth2.googleapis.com/token",
+    redirect: API_ORIGIN + "/oauth/youtube/callback",
+    scopes: ["https://www.googleapis.com/auth/youtube.readonly","https://www.googleapis.com/auth/youtube.upload"]
+  } : null;
+  if (provider === "facebook" || provider === "instagram") return process.env.META_APP_ID && process.env.META_APP_SECRET ? {
+    clientId: process.env.META_APP_ID, clientSecret: process.env.META_APP_SECRET,
+    authorize: "https://www.facebook.com/" + (process.env.META_GRAPH_VERSION || "v24.0") + "/dialog/oauth",
+    token: "https://graph.facebook.com/" + (process.env.META_GRAPH_VERSION || "v24.0") + "/oauth/access_token",
+    redirect: API_ORIGIN + "/oauth/meta/callback",
+    scopes: ["pages_show_list","pages_read_engagement","pages_manage_posts","instagram_basic","instagram_content_publish"]
+  } : null;
+  return null;
+}
+async function createOAuthState(userId, workspaceId, provider) {
+  const state = randomBytes(32).toString("base64url");
+  const hash = createHash("sha256").update(state).digest("hex");
+  await pool.query(
+    "INSERT INTO public.oauth_states(state_hash,user_id,workspace_id,provider,expires_at) VALUES($1,$2,$3,$4,now()+interval '10 minutes')",
+    [hash,userId,workspaceId,provider]
+  );
+  return state;
+}
+async function consumeOAuthState(state, provider) {
+  if (!state || state.length > 256) return null;
+  const hash = createHash("sha256").update(state).digest("hex");
+  const result = await pool.query(
+    "UPDATE public.oauth_states SET consumed_at=now() WHERE state_hash=$1 AND provider=$2 AND consumed_at IS NULL AND expires_at>now() RETURNING user_id,workspace_id",
+    [hash,provider]
+  );
+  return result.rows[0] || null;
+}
+async function saveConnectedAccount(workspaceId, provider, accountId, accountName, username, credentials, expiresIn, extra = {}) {
+  const encrypted = encryptCredentials(credentials);
+  const settings = { account_name: accountName || null, username: username || null, ...extra };
+  await pool.query(
+    "INSERT INTO public.integrations(workspace_id,provider,external_account_id,status,settings,credentials_encrypted,token_expires_at,last_verified_at,updated_at) VALUES($1,$2,$3,'connected',$4::jsonb,$5,$6,now(),now())",
+    [workspaceId,provider,accountId,JSON.stringify(settings),encrypted,expiresIn ? new Date(Date.now()+Number(expiresIn)*1000) : null]
+  );
+}
+async function handleYouTubeCallback(code, state) {
+  const owner = await consumeOAuthState(state,"youtube");
+  if (!owner) throw new Error("Authorization expired or invalid. Start the connection again.");
+  const cfg = oauthConfig("youtube");
+  if (!cfg) throw new Error("YouTube OAuth app credentials are not configured.");
+  const tokenResponse = await fetch(cfg.token,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({code,client_id:cfg.clientId,client_secret:cfg.clientSecret,redirect_uri:cfg.redirect,grant_type:"authorization_code"})});
+  const tokens = await tokenResponse.json().catch(()=>({}));
+  if (!tokenResponse.ok || !tokens.access_token) throw new Error(tokens.error_description || "YouTube token exchange failed.");
+  const channelResponse = await fetch("https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true",{headers:{Authorization:"Bearer "+tokens.access_token}});
+  const channelData = await channelResponse.json().catch(()=>({}));
+  if (!channelResponse.ok || !Array.isArray(channelData.items) || !channelData.items.length) throw new Error("No YouTube channel was returned for this Google account.");
+  for (const channel of channelData.items) {
+    await saveConnectedAccount(owner.workspace_id,"youtube",channel.id,channel.snippet?.title || "YouTube channel",channel.snippet?.customUrl || null,{access_token:tokens.access_token,refresh_token:tokens.refresh_token || null,scope:tokens.scope || cfg.scopes.join(" ")},tokens.expires_in,{channel_title:channel.snippet?.title || null});
+  }
+}
+async function handleMetaCallback(code, state) {
+  const owner = await consumeOAuthState(state,"facebook");
+  if (!owner) throw new Error("Authorization expired or invalid. Start the connection again.");
+  const cfg = oauthConfig("facebook");
+  if (!cfg) throw new Error("Meta OAuth app credentials are not configured.");
+  const tokenUrl = new URL(cfg.token);
+  tokenUrl.search = new URLSearchParams({client_id:cfg.clientId,client_secret:cfg.clientSecret,redirect_uri:cfg.redirect,code}).toString();
+  const shortResponse = await fetch(tokenUrl);
+  const shortTokens = await shortResponse.json().catch(()=>({}));
+  if (!shortResponse.ok || !shortTokens.access_token) throw new Error(shortTokens.error?.message || "Meta token exchange failed.");
+  const longUrl = new URL(cfg.token);
+  longUrl.search = new URLSearchParams({grant_type:"fb_exchange_token",client_id:cfg.clientId,client_secret:cfg.clientSecret,fb_exchange_token:shortTokens.access_token}).toString();
+  const longResponse = await fetch(longUrl);
+  const tokens = await longResponse.json().catch(()=>shortTokens);
+  const accessToken = tokens.access_token || shortTokens.access_token;
+  const graph = "https://graph.facebook.com/" + (process.env.META_GRAPH_VERSION || "v24.0");
+  const pagesResponse = await fetch(graph+"/me/accounts?fields=id,name,access_token,instagram_business_account{id,username}&access_token="+encodeURIComponent(accessToken));
+  const pagesData = await pagesResponse.json().catch(()=>({}));
+  if (!pagesResponse.ok || !Array.isArray(pagesData.data)) throw new Error(pagesData.error?.message || "Could not retrieve Facebook Pages. Check requested Meta permissions.");
+  for (const page of pagesData.data) {
+    if (page.access_token) await saveConnectedAccount(owner.workspace_id,"facebook",page.id,page.name || "Facebook Page",null,{access_token:page.access_token,user_access_token:accessToken},tokens.expires_in,{});
+    const ig = page.instagram_business_account;
+    if (ig?.id) await saveConnectedAccount(owner.workspace_id,"instagram",ig.id,ig.username || "Instagram Professional account",ig.username || null,{access_token:page.access_token || accessToken,user_access_token:accessToken,page_id:page.id},tokens.expires_in,{});
+  }
+  if (!pagesData.data.length) throw new Error("No managed Facebook Pages were found. Instagram must be a Professional account linked to a Facebook Page.");
+}
+
 async function handler(req, res) {
   cors(req, res);
   if (req.method === "OPTIONS") { res.writeHead(204); return res.end(); }
@@ -116,6 +213,23 @@ async function handler(req, res) {
   if (req.method === "GET" && url.pathname === "/health") {
     try { await pool.query("SELECT 1"); return send(res, 200, { ok: true, service: "noshaabstudio-api" }); }
     catch { return send(res, 503, { ok: false, error: "Database unavailable" }); }
+  }
+  if (req.method === "GET" && url.pathname.startsWith("/oauth/")) {
+    const match = url.pathname.match(/^\/oauth\/(youtube|meta)\/callback$/);
+    if (!match) return send(res,404,{error:"OAuth callback not found."});
+    const provider = match[1] === "meta" ? "facebook" : "youtube";
+    if (url.searchParams.get("error")) return res.writeHead(302,{Location:FRONTEND_ORIGIN+"/?oauth_error="+encodeURIComponent(url.searchParams.get("error_description") || url.searchParams.get("error"))}).end();
+    try {
+      const code = url.searchParams.get("code") || "";
+      const state = url.searchParams.get("state") || "";
+      if (!code) throw new Error("The platform did not return an authorization code.");
+      if (provider === "youtube") await handleYouTubeCallback(code,state);
+      else await handleMetaCallback(code,state);
+      return res.writeHead(302,{Location:FRONTEND_ORIGIN+"/?connected="+provider}).end();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Social account authorization failed.";
+      return res.writeHead(302,{Location:FRONTEND_ORIGIN+"/?oauth_error="+encodeURIComponent(message.slice(0,180))}).end();
+    }
   }
   let userId;
   try { userId = await userFromRequest(req); }
@@ -129,6 +243,21 @@ async function handler(req, res) {
       catch (error) { console.error("AI generation failed:", error instanceof Error ? error.message : "unknown"); return send(res, 502, { error: error instanceof Error ? error.message : "AI generation failed." }); }
     }
     const workspace = await workspaceForUser(userId);
+    const connectMatch = url.pathname.match(/^\/integrations\/([a-z]+)\/connect$/);
+    if (req.method === "POST" && connectMatch) {
+      const provider = connectMatch[1];
+      if (!["youtube","facebook","instagram","bilibili"].includes(provider)) return send(res,400,{error:"Unsupported platform."});
+      if (provider === "bilibili") return send(res,503,{error:"Bilibili requires an approved Open Platform application and its authorized OAuth credentials. Add those after platform approval."});
+      const cfg = oauthConfig(provider);
+      if (!cfg) return send(res,503,{error:provider==="youtube"?"Add YOUTUBE_CLIENT_ID and YOUTUBE_CLIENT_SECRET to the API service.":"Add META_APP_ID and META_APP_SECRET to the API service."});
+      const state = await createOAuthState(userId,workspace.id,provider==="instagram"?"facebook":provider);
+      const authUrl = new URL(cfg.authorize);
+      authUrl.search = new URLSearchParams({
+        client_id:cfg.clientId,response_type:"code",redirect_uri:cfg.redirect,scope:cfg.scopes.join(","),
+        state, ...(provider==="youtube"?{access_type:"offline",include_granted_scopes:"true",prompt:"consent"}:{})
+      }).toString();
+      return send(res,200,{authorization_url:authUrl.toString()});
+    }
     if (req.method === "GET" && url.pathname === "/integrations") {
       const result = await pool.query(
         "SELECT id,provider,external_account_id,status,settings->>'account_name' AS account_name,settings->>'username' AS username,settings->>'channel_title' AS channel_title,updated_at FROM public.integrations WHERE workspace_id=$1 ORDER BY created_at DESC",
