@@ -103,11 +103,12 @@ export default function App() {
     const sync = async () => {
       try {
         let remote = await getStories();
-        if (remote && remote.length === 0 && stories.length > 0) {
-          for (const draft of stories) {
+        if (remote) {
+          const unsynced = stories.filter(draft => typeof draft.id === "number");
+          for (const draft of unsynced) {
             await createStory({ title: draft.title, language: draft.language, script: draft.script });
           }
-          remote = await getStories();
+          if (unsynced.length) remote = await getStories();
         }
         if (active && remote) { setStories(remote); setCloudStatus("Cloud library synced"); }
       } catch {
@@ -146,9 +147,11 @@ export default function App() {
     setTitle(""); setScript(""); setEditingId(null); setModal(false); setActive("stories");
   };
   const deleteStory = async (id:string|number) => {
-    try { if (typeof id === "string") await deleteCloudStory(id); }
-    catch { setCloudStatus("Delete could not sync to cloud"); }
-    setStories(current=>current.filter(s=>s.id!==id));
+    try {
+      if (typeof id === "string") await deleteCloudStory(id);
+      setStories(current=>current.filter(s=>s.id!==id));
+      setCloudStatus("Cloud library synced");
+    } catch { setCloudStatus("Delete could not sync · story retained"); }
   };
   const filteredIdeas = IDEA_BANK.filter(idea=>(ideaCategory==="All"||idea.category===ideaCategory) && (idea.title+" "+idea.hook+" "+idea.category).toLowerCase().includes(ideaSearch.toLowerCase()));
   const useIdea = (idea:typeof IDEA_BANK[number]) => { setEditingId(null); setTitle(idea.title); setScript("STORY PREMISE\n"+idea.hook+"\n\nSUGGESTED STORY BEATS\n"+idea.beats.split("|").map((beat,i)=>(i+1)+". "+beat).join("\n")); setStoryLang("English"); setModal(true); };
