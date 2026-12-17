@@ -12,13 +12,14 @@ export type CloudStory = {
 };
 
 const apiUrl = import.meta.env.VITE_NEON_STORIES_API_URL;
+const backendApiUrl = "https://noshaabstudio-api.onrender.com/";
 
-async function request<T>(path: string, method = "GET", body?: unknown): Promise<T | null> {
-  if (!apiUrl || !authClient) return null;
+async function requestFrom<T>(baseUrl: string | undefined, path: string, method = "GET", body?: unknown): Promise<T | null> {
+  if (!baseUrl || !authClient) return null;
   const tokenResult: any = await authClient.token();
   const token = tokenResult?.data?.token;
   if (!token) throw new Error(tokenResult?.error?.message || "Your secure session token is unavailable.");
-  const response = await fetch(new URL(path.replace(/^\//, ""), apiUrl.endsWith("/") ? apiUrl : apiUrl + "/"), {
+  const response = await fetch(new URL(path.replace(/^\//, ""), baseUrl.endsWith("/") ? baseUrl : baseUrl + "/"), {
     method,
     headers: {
       Authorization: `Bearer ${token}`,
@@ -29,6 +30,10 @@ async function request<T>(path: string, method = "GET", body?: unknown): Promise
   const result = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(result?.error || `Story service error (${response.status}).`);
   return result as T;
+}
+
+async function request<T>(path: string, method = "GET", body?: unknown): Promise<T | null> {
+  return requestFrom<T>(apiUrl, path, method, body);
 }
 
 export async function getStories(): Promise<CloudStory[] | null> {
@@ -48,7 +53,7 @@ export async function deleteStory(id: string): Promise<void> {
 }
 
 export async function generateScript(input: { title: string; premise: string; genre: string; language: string; scenes: number; format: string }): Promise<{ script: string; model: string }> {
-  const result = await request<{ script: string; model: string }>("generate", "POST", input);
+  const result = await requestFrom<{ script: string; model: string }>(backendApiUrl, "generate", "POST", input);
   if (!result) throw new Error("AI Script Generation service is not configured.");
   return result;
 }
