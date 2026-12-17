@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
 import App from "./App";
 import { authClient } from "./authClient";
 import "./auth.css";
@@ -31,7 +32,7 @@ export default function AuthGate() {
 
   useEffect(() => { void refreshSession(); }, []);
 
-  const submit = async (event: React.FormEvent) => {
+  const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!authClient) return;
     setBusy(true);
