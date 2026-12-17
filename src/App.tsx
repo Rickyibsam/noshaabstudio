@@ -114,7 +114,7 @@ export default function App() {
   };
   const stopPreview = () => { if ("speechSynthesis" in window) window.speechSynthesis.cancel(); setVoiceStatus("Preview stopped"); };
   const selectedVideoStory = stories.find(s => String(s.id) === videoStoryId) || stories[0];
-  const videoScenes = selectedVideoStory?.script.split(/(?=SCENE\s+\\d+)/i).map(s => s.trim()).filter(Boolean) || [];
+  const videoScenes = selectedVideoStory?.script.split(/(?=SCENE\s+\d+)/i).map(s => s.trim()).filter(Boolean) || [];
   const exportCaptions = () => {
     if (!selectedVideoStory?.script.trim()) return;
     const lines = selectedVideoStory.script.split(/(?<=[.!?؟])\s+/).map(s => s.trim()).filter(Boolean).slice(0,80);
