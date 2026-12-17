@@ -119,6 +119,11 @@ export default function App() {
   const [voiceStatus,setVoiceStatus] = useState("Ready for a browser voice preview");
   const [availableVoices,setAvailableVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [videoStoryId,setVideoStoryId] = useState("");
+  const [videoRendering,setVideoRendering] = useState(false);
+  const [videoProgress,setVideoProgress] = useState(0);
+  const [videoError,setVideoError] = useState("");
+  const [renderedVideoUrl,setRenderedVideoUrl] = useState("");
+  const [thumbnailUrl,setThumbnailUrl] = useState("");
   const [connectedAccounts,setConnectedAccounts] = useState<Awaited<ReturnType<typeof getConnectedAccounts>>>([]);
   const [connectionsLoading,setConnectionsLoading] = useState(false);
   const [connectionsError,setConnectionsError] = useState("");
@@ -161,6 +166,70 @@ export default function App() {
     const srt = lines.map((line,i) => (i+1)+"\n"+stamp(i*5)+" --> "+stamp((i+1)*5)+"\n"+line).join("\n\n");
     const url = URL.createObjectURL(new Blob([srt],{type:"text/plain;charset=utf-8"}));
     const a=document.createElement("a"); a.href=url; a.download=selectedVideoStory.title.replace(/[^a-z0-9-_]+/gi,"-")+".srt"; a.click(); URL.revokeObjectURL(url);
+  };
+  const renderBrowserVideo = async () => {
+    if (!selectedVideoStory?.script.trim()) return;
+    if (!("MediaRecorder" in window) || !HTMLCanvasElement.prototype.captureStream) {
+      setVideoError("This browser does not support canvas video recording. Please use the latest Chrome or Edge.");
+      return;
+    }
+    setVideoRendering(true); setVideoProgress(0); setVideoError("");
+    try {
+      const scenes = (videoScenes.length ? videoScenes : selectedVideoStory.script.split(/(?<=[.!?؟])\s+/).map(s=>s.trim()).filter(Boolean)).slice(0,12);
+      const canvas = document.createElement("canvas"); canvas.width=1280; canvas.height=720;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("Could not start the video canvas.");
+      const draw = (scene:string,index:number,progress:number) => {
+        const gradient=ctx.createLinearGradient(0,0,1280,720);
+        gradient.addColorStop(0,"#111820"); gradient.addColorStop(.55,"#29251f"); gradient.addColorStop(1,"#10151c");
+        ctx.fillStyle=gradient;ctx.fillRect(0,0,1280,720);
+        ctx.fillStyle="rgba(197,160,89,.10)";ctx.beginPath();ctx.arc(1080,180,250,0,Math.PI*2);ctx.fill();
+        ctx.strokeStyle="rgba(197,160,89,.35)";ctx.lineWidth=2;ctx.strokeRect(54,54,1172,612);
+        ctx.fillStyle="#c5a059";ctx.font="600 19px Arial";ctx.fillText("NOSHAABSTUDIO  /  ORIGINAL STORY",82,112);
+        ctx.fillStyle="#f4eee3";ctx.font="700 46px Arial";
+        const title=selectedVideoStory.title.slice(0,64);ctx.fillText(title,82,205);
+        ctx.fillStyle="#d8d5cf";ctx.font="28px Arial";
+        const words=scene.replace(/\s+/g," ").trim().split(" ");let line="",y=290;
+        for(const word of words){const test=line?line+" "+word:word;if(ctx.measureText(test).width>1050){ctx.fillText(line,82,y);line=word;y+=43;if(y>520)break;}else line=test;}
+        if(line&&y<=540)ctx.fillText(line,82,y);
+        ctx.fillStyle="rgba(255,255,255,.18)";ctx.fillRect(82,600,1116,5);
+        ctx.fillStyle="#c5a059";ctx.fillRect(82,600,1116*progress,5);
+        ctx.fillStyle="#b9b5ac";ctx.font="18px Arial";ctx.fillText("SCENE "+String(index+1).padStart(2,"0")+"  /  "+String(scenes.length).padStart(2,"0"),82,642);
+        ctx.fillText("STORY VISUAL EDITION",950,642);
+      };
+      draw(scenes[0],0,0);
+      canvas.toBlob(blob=>{if(blob){if(thumbnailUrl)URL.revokeObjectURL(thumbnailUrl);setThumbnailUrl(URL.createObjectURL(blob));}},"image/png");
+      const stream=canvas.captureStream(30);
+      const mimeType=MediaRecorder.isTypeSupported("video/webm;codecs=vp9")?"video/webm;codecs=vp9":"video/webm";
+      const recorder=new MediaRecorder(stream,{mimeType,videoBitsPerSecond:5000000});
+      const chunks:BlobPart[]=[];
+      const completed=new Promise<void>((resolve,reject)=>{
+        recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
+        recorder.onerror=()=>reject(new Error("Browser video recording failed."));
+        recorder.onstop=()=>{const blob=new Blob(chunks,{type:"video/webm"});if(!blob.size){reject(new Error("The browser returned an empty video."));return;}if(renderedVideoUrl)URL.revokeObjectURL(renderedVideoUrl);setRenderedVideoUrl(URL.createObjectURL(blob));resolve();};
+      });
+      recorder.start(250);
+      const sceneMs=3500;const total=sceneMs*scenes.length;const started=performance.now();
+      await new Promise<void>(resolve=>{
+        const frame=(now:number)=>{
+          const elapsed=Math.min(now-started,total);const index=Math.min(scenes.length-1,Math.floor(elapsed/sceneMs));const within=(elapsed-index*sceneMs)/sceneMs;
+          draw(scenes[index],index,Math.min(1,within));setVideoProgress(Math.round(elapsed/total*100));
+          if(elapsed>=total)resolve();else requestAnimationFrame(frame);
+        };requestAnimationFrame(frame);
+      });
+      recorder.stop();
+      await completed;
+      stream.getTracks().forEach(track=>track.stop());
+      setVideoProgress(100);
+    } catch(error) {
+      setVideoError(error instanceof Error?error.message:"Video export failed.");
+    } finally { setVideoRendering(false); }
+  };
+  const downloadThumbnail = () => {
+    if(!thumbnailUrl)return;const a=document.createElement("a");a.href=thumbnailUrl;a.download=(selectedVideoStory?.title||"noshaabstudio")+"-thumbnail.png";a.click();
+  };
+  const downloadRenderedVideo = () => {
+    if(!renderedVideoUrl)return;const a=document.createElement("a");a.href=renderedVideoUrl;a.download=(selectedVideoStory?.title||"noshaabstudio")+"-video.webm";a.click();
   };
   useEffect(() => {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(stories)); }
@@ -310,8 +379,13 @@ export default function App() {
           <div className="page-head"><div><div className="eyebrow">NARRATION WORKSPACE</div><h1>Voice Studio</h1><p className="page-subtitle">Preview narration using voices available on this device. No external AI voice service is connected.</p></div></div>
           <div className="writer-layout"><section className="panel writer-brief"><h2>Voice settings</h2><label>Language</label><select className="field" value={voiceLanguage} onChange={e=>setVoiceLanguage(e.target.value)}><option>English</option><option>Urdu</option></select><label>Available device voice</label><select className="field" value={voiceName} onChange={e=>setVoiceName(e.target.value)}><option value="">Automatic voice</option>{availableVoices.filter(v=>voiceLanguage==="Urdu"?v.lang.toLowerCase().startsWith("ur"):v.lang.toLowerCase().startsWith("en")).map(v=><option key={v.name} value={v.name}>{v.name} · {v.lang}</option>)}</select><label>Speed: {voiceRate.toFixed(1)}x</label><input className="field" type="range" min="0.6" max="1.4" step="0.1" value={voiceRate} onChange={e=>setVoiceRate(Number(e.target.value))}/><label>Pitch: {voicePitch.toFixed(1)}</label><input className="field" type="range" min="0.7" max="1.3" step="0.1" value={voicePitch} onChange={e=>setVoicePitch(Number(e.target.value))}/><div className="preview"><span>DEVICE VOICES</span>{availableVoices.length} voices detected by this browser.</div></section><section className="panel writer-result"><div className="panel-head"><div><h2>Narration text</h2><p>Paste a script or load one from your Story Library.</p></div></div><select className="field" value="" onChange={e=>{const s=stories.find(x=>String(x.id)===e.target.value);if(s){setVoiceText(s.script);setVoiceLanguage(s.language.toLowerCase().includes("urdu")?"Urdu":"English");}}}><option value="">Load saved story…</option>{stories.map(s=><option key={s.id} value={String(s.id)}>{s.title}</option>)}</select><textarea className="field writer-output" value={voiceText} onChange={e=>setVoiceText(e.target.value)} placeholder="Paste your narration script here…"/><div className="writer-save-row"><span className="muted">{voiceStatus}</span><div className="studio-actions"><button className="secondary" onClick={stopPreview}>Stop</button><button className="primary" onClick={speakPreview} disabled={!voiceText.trim()}>Play preview</button></div></div><small className="modal-note">Browser speech previews are not downloadable audio files. Urdu voice availability depends on voices installed in Windows / your browser.</small></section></div>
         </> : active==="videos" ? <>
-          <div className="page-head"><div><div className="eyebrow">VIDEO PRE-PRODUCTION</div><h1>Video Studio</h1><p className="page-subtitle">Prepare a storyboard and subtitle file from a saved script. Actual video rendering is not yet connected.</p></div></div>
-          <section className="panel"><div className="panel-head"><div><h2>Choose a story</h2><p>Start with a script from your Story Library.</p></div></div><select className="field" value={videoStoryId || (stories[0]?String(stories[0].id):"")} onChange={e=>setVideoStoryId(e.target.value)}><option value="">Select a story…</option>{stories.map(s=><option key={s.id} value={String(s.id)}>{s.title}</option>)}</select>{selectedVideoStory ? <><div className="story-production-head"><div><b>{selectedVideoStory.title}</b><small>{selectedVideoStory.language} · {selectedVideoStory.script.trim().split(/\s+/).filter(Boolean).length} words</small></div><button className="primary" onClick={exportCaptions} disabled={!selectedVideoStory.script.trim()}>Export subtitles (.srt)</button></div><div className="storyboard">{(videoScenes.length?videoScenes:[selectedVideoStory.script]).map((scene,i)=><article className="scene-card" key={i}><span>SCENE {String(i+1).padStart(2,"0")}</span><p>{scene.slice(0,700)}{scene.length>700?"…":""}</p><small>Suggested visual: establish location · show character action · capture reaction</small></article>)}</div></> : <div className="empty"><Film size={34}/><b>Create a story script first.</b><button className="secondary" onClick={()=>setActive("writer")}>Open Script Writer</button></div>}</section><div className="preview"><span>RENDER STATUS</span> Storyboard and SRT export are available. MP4 rendering, image generation and soundtrack mixing still require a rendering engine and media assets.</div>
+          <div className="page-head"><div><div className="eyebrow">FREE BROWSER VIDEO PRODUCTION</div><h1>Video Studio</h1><p className="page-subtitle">Turn a saved script into a cinematic animated story video directly in your browser. No paid video API or GPU required.</p></div></div>
+          <section className="panel"><div className="panel-head"><div><h2>Choose a story</h2><p>Build a video from your saved Story Library script.</p></div></div><select className="field" value={videoStoryId || (stories[0]?String(stories[0].id):"")} onChange={e=>{setVideoStoryId(e.target.value);setRenderedVideoUrl("");setThumbnailUrl("");setVideoProgress(0);}}><option value="">Select a story…</option>{stories.map(s=><option key={s.id} value={String(s.id)}>{s.title}</option>)}</select>{selectedVideoStory ? <><div className="story-production-head"><div><b>{selectedVideoStory.title}</b><small>{selectedVideoStory.language} · {selectedVideoStory.script.trim().split(/\s+/).filter(Boolean).length} words · {videoScenes.length||1} detected scenes</small></div><div className="studio-actions"><button className="secondary" onClick={exportCaptions} disabled={!selectedVideoStory.script.trim()}>Export subtitles (.srt)</button><button className="primary" onClick={renderBrowserVideo} disabled={videoRendering||!selectedVideoStory.script.trim()}>{videoRendering?"Rendering "+videoProgress+"%":"Create free video"}</button></div></div>
+            <div className="storyboard">{(videoScenes.length?videoScenes:[selectedVideoStory.script]).map((scene,i)=><article className="scene-card" key={i}><span>SCENE {String(i+1).padStart(2,"0")}</span><p>{scene.slice(0,700)}{scene.length>700?"…":""}</p><small>Animated title and scene card · subtitles can be exported separately</small></article>)}</div>
+            {videoRendering&&<div className="preview"><span>VIDEO RENDERING · {videoProgress}%</span><div style={{height:7,background:"#343943",borderRadius:8,overflow:"hidden",marginTop:9}}><div style={{height:"100%",width:videoProgress+"%",background:"#c5a059",transition:"width .2s"}}/></div></div>}
+            {videoError&&<div className="writer-error" role="alert">{videoError}</div>}
+            {(renderedVideoUrl||thumbnailUrl)&&<div className="panel" style={{marginTop:18}}><div className="panel-head"><div><h2>Your video is ready</h2><p>Free browser render · WebM video · PNG thumbnail</p></div></div>{renderedVideoUrl&&<video controls playsInline src={renderedVideoUrl} style={{width:"100%",maxHeight:460,background:"#090b0f",borderRadius:9}}/>}<div className="studio-actions" style={{marginTop:14}}>{renderedVideoUrl&&<button className="primary" onClick={downloadRenderedVideo}>Download video (.webm)</button>}{thumbnailUrl&&<button className="secondary" onClick={downloadThumbnail}>Download thumbnail (.png)</button>}</div></div>}
+          </> : <div className="empty"><Film size={34}/><b>Create a story script first.</b><button className="secondary" onClick={()=>setActive("writer")}>Open Script Writer</button></div>}</section><div className="preview"><span>FREE RENDER ENGINE</span> Video is composed locally using the browser Canvas and MediaRecorder APIs. This first free renderer creates animated visual scenes and a downloadable WebM file; it does not yet synthesize downloadable voice audio or MP4. Browser voice preview remains available in Voice Studio.</div>
         </> : active==="settings" ? <>
           <div className="page-head"><div><div className="eyebrow">SECURE SOCIAL CONNECTIONS</div><h1>Connected Accounts</h1><p className="page-subtitle">Manage multiple channels and social profiles from one private workspace.</p></div></div>
           <div className="preview"><span>ACCOUNT SECURITY</span> Public registration is disabled. Social account tokens will be stored server-side only; passwords and access tokens are never requested in this screen.</div>
