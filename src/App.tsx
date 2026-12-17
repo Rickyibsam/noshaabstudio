@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
+import { createStory, deleteStory as deleteCloudStory, getStories, updateStory } from "./storyApi";
 import { Activity, BookOpen, Clapperboard, Film, Headphones, Lightbulb, Plus, Search, Settings, Youtube, Languages, X, Pencil, Trash2, Save, FilePenLine } from "lucide-react";
 
-type Story = { id: number; title: string; language: string; status: string; date: string; script: string; updatedAt: number };
+type Story = { id: string | number; title: string; language: string; status: string; date: string; script: string; updatedAt: number };
 const STORAGE_KEY = "noshaabstudio.stories.v1";
 const IDEA_BANK = [
   {category:"Mystery",title:"The Last Train to Mehran",hook:"A railway clerk discovers that a passenger appears on the midnight manifest every night, but no train has stopped at the station for twenty years.",beats:"An unexplained arrival|A clue hidden in an old ledger|A choice that reveals the truth"},
@@ -54,29 +55,63 @@ export default function App() {
   const [writerLanguage,setWriterLanguage] = useState("English");
   const [writerScenes,setWriterScenes] = useState("5");
   const [writerOutput,setWriterOutput] = useState("");
+  const [cloudStatus,setCloudStatus] = useState("Connecting to cloud library…");
   const t = labels[lang];
   useEffect(() => {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(stories)); }
     catch { /* Browser storage may be disabled or full; the current session remains usable. */ }
   }, [stories]);
+  useEffect(() => {
+    let active = true;
+    const sync = async () => {
+      try {
+        let remote = await getStories();
+        if (remote && remote.length === 0 && stories.length > 0) {
+          for (const draft of stories) {
+            await createStory({ title: draft.title, language: draft.language, script: draft.script });
+          }
+          remote = await getStories();
+        }
+        if (active && remote) { setStories(remote); setCloudStatus("Cloud library synced"); }
+      } catch {
+        if (active) setCloudStatus("Offline cache · cloud sync unavailable");
+      }
+    };
+    void sync();
+    return () => { active = false; };
+  }, []);
   const filtered = useMemo(()=>stories.filter(s=>(s.title+" "+s.script).toLowerCase().includes(query.toLowerCase())),[stories,query]);
   const openNew = () => { setEditingId(null); setTitle(""); setScript(""); setStoryLang("English"); setModal(true); };
   const openEdit = (story: Story) => { setEditingId(story.id); setTitle(story.title); setScript(story.script); setStoryLang(story.language); setModal(true); };
-  const saveStory = () => {
+  const saveStory = async () => {
     if (!title.trim()) return;
     const now = Date.now();
-    if (editingId !== null) {
-      setStories(current => current.map(s => s.id === editingId ? {...s,title:title.trim(),script,language:storyLang,updatedAt:now} : s));
-    } else {
-      setStories(current => [{id:now,title:title.trim(),script,language:storyLang,status:"Draft",date:new Date().toLocaleDateString(),updatedAt:now},...current]);
-    }
+    try {
+      const saved = editingId !== null
+        ? await updateStory(String(editingId), { title: title.trim(), script, language: storyLang })
+        : await createStory({ title: title.trim(), script, language: storyLang });
+      if (saved) {
+        setStories(current => editingId !== null
+          ? current.map(s => s.id === editingId ? saved : s)
+          : [saved, ...current.filter(s => s.id !== saved.id)]);
+        setCloudStatus("Cloud library synced");
+      } else if (editingId !== null) {
+        setStories(current => current.map(s => s.id === editingId ? {...s,title:title.trim(),script,language:storyLang,updatedAt:now} : s));
+      } else {
+        setStories(current => [{id:now,title:title.trim(),script,language:storyLang,status:"Draft",date:new Date().toLocaleDateString(),updatedAt:now},...current]);
+      }
+    } catch { setCloudStatus("Saved locally · cloud sync needs attention"); }
     setTitle(""); setScript(""); setEditingId(null); setModal(false); setActive("stories");
   };
-  const deleteStory = (id:number) => setStories(current=>current.filter(s=>s.id!==id));
+  const deleteStory = async (id:string|number) => {
+    try { if (typeof id === "string") await deleteCloudStory(id); }
+    catch { setCloudStatus("Delete could not sync to cloud"); }
+    setStories(current=>current.filter(s=>s.id!==id));
+  };
   const filteredIdeas = IDEA_BANK.filter(idea=>(ideaCategory==="All"||idea.category===ideaCategory) && (idea.title+" "+idea.hook+" "+idea.category).toLowerCase().includes(ideaSearch.toLowerCase()));
   const useIdea = (idea:typeof IDEA_BANK[number]) => { setEditingId(null); setTitle(idea.title); setScript("STORY PREMISE\n"+idea.hook+"\n\nSUGGESTED STORY BEATS\n"+idea.beats.split("|").map((beat,i)=>(i+1)+". "+beat).join("\n")); setStoryLang("English"); setModal(true); };
   const buildOutline = () => { if(!writerTitle.trim()||!writerPremise.trim()) return; const count=Number(writerScenes); const acts=["Opening image and character introduction","Inciting incident: the story changes","Rising action: a complication deepens","Turning point: a difficult choice","Climax and emotional resolution","Closing image and takeaway"]; const scenes=Array.from({length:count},(_,i)=>"SCENE "+(i+1)+" — "+(acts[i]||"A new complication or revelation")+"\\nSetting: [Choose a location]\\nAction: [Describe what happens in this scene]\\nDialogue: [Add character dialogue]\\nVisual direction: [Describe the key shot]"); setWriterOutput("TITLE: "+writerTitle.trim()+"\\nGENRE: "+writerGenre+" | LANGUAGE: "+writerLanguage+"\\n\\nPREMISE\\n"+writerPremise.trim()+"\\n\\nSCENE-BY-SCENE SCRIPT OUTLINE\\n\\n"+scenes.join("\\n\\n")); };
-  const saveWriterDraft = () => { if(!writerTitle.trim()||!writerOutput.trim()) return; const now=Date.now(); setStories(current=>[{id:now,title:writerTitle.trim(),language:writerLanguage,status:"Draft",date:new Date().toLocaleDateString(),script:writerOutput,updatedAt:now},...current]); setActive("stories"); setWriterOutput(""); };
+  const saveWriterDraft = async () => { if(!writerTitle.trim()||!writerOutput.trim()) return; const now=Date.now(); try { const saved=await createStory({title:writerTitle.trim(),language:writerLanguage,script:writerOutput}); if(saved){setStories(current=>[saved,...current.filter(s=>s.id!==saved.id)]);setCloudStatus("Cloud library synced");} else {setStories(current=>[{id:now,title:writerTitle.trim(),language:writerLanguage,status:"Draft",date:new Date().toLocaleDateString(),script:writerOutput,updatedAt:now},...current]);} } catch {setCloudStatus("Saved locally · cloud sync needs attention");} setActive("stories"); setWriterOutput(""); };
   const current = nav.find(([key])=>key===active);
   const titleText = current ? t[current[0] as keyof typeof t] : t.dashboard;
   return <div className={lang==="ur"?"app rtl":"app"}>
@@ -84,23 +119,23 @@ export default function App() {
       <div className="brand"><div className="brand-icon"><Clapperboard size={21}/></div><div><b>NOSHAABSTUDIO</b><small>STORIES AUTOMATION</small></div></div>
       <div className="workspace">CREATOR WORKSPACE</div>
       <nav>{nav.map(([key,Icon])=><button key={key} className={active===key?"nav-item active":"nav-item"} onClick={()=>setActive(key)}><Icon size={18}/><span>{t[key]}</span></button>)}</nav>
-      <div className="side-bottom"><span className="online-dot"/> Local-first workspace <small>Drafts saved on this device</small></div>
+      <div className="side-bottom"><span className="online-dot"/> Private creator workspace <small>{cloudStatus}</small></div>
     </aside>
     <main className="main">
       <header className="topbar"><div><span className="muted">WORKSPACE</span><b> / {titleText}</b></div><div className="top-actions"><button className="lang-btn" onClick={()=>setLang(lang==="en"?"ur":"en")}><Languages size={16}/>{lang==="en"?"اردو":"English"}</button><div className="avatar">NS</div></div></header>
       <div className="content">
         {active==="dashboard" ? <>
           <section className="hero"><div className="hero-copy"><div className="eyebrow"><span className="spark"/> CREATOR WORKSPACE</div><h1>{t.welcome}</h1><p>{t.sub}</p><div className="hero-buttons"><button className="primary" onClick={openNew}><Plus size={17}/>{t.create}</button><button className="secondary" onClick={()=>setActive("publisher")}><Youtube size={17}/>Connect YouTube</button></div></div><div className="hero-art"><div className="glow"/><div className="art-tile"><Clapperboard size={38}/><small>ORIGINAL</small><b>STORY → VIDEO</b></div></div></section>
-          <div className="preview"><span>LOCAL DRAFTS ENABLED</span> Stories are saved in this browser. Neon sync and YouTube are not connected yet.</div>
+          <div className="preview"><span>{cloudStatus.toUpperCase()}</span> Your Story Library syncs to your private Neon workspace. A local browser cache is kept as a fallback.</div>
           <section className="stats"><Stat icon={BookOpen} label="Stories" value={String(stories.length)} note="Saved on this device"/><Stat icon={Activity} label="Drafts" value={String(stories.filter(s=>s.status==="Draft").length)} note="Ready for script development"/><Stat icon={Film} label="Ready to produce" value="0" note="Rendering engine not connected"/><Stat icon={Youtube} label="Published" value="0" note="YouTube not connected"/></section>
           <div className="section-heading"><div><h2>{t.pipeline}</h2><p>Your story-to-video workflow</p></div><span className="muted">5 STAGES</span></div>
           <section className="pipeline">{[["01","Story idea","Choose a theme and audience",Lightbulb],["02","Script","Build scenes and dialogue",BookOpen],["03","AI narration","Generate voice locally",Headphones],["04","Video render","Assemble visuals and captions",Film],["05","Publish","Review and schedule",Youtube]].map(([n,name,desc,Icon]:any)=><div className="stage" key={n}><div className="stage-top"><span className="stage-icon"><Icon size={18}/></span><small>{n}</small></div><b>{name}</b><p>{desc}</p><span className="planned">Planned</span></div>)}</section>
           <section className="bottom-grid"><div className="panel"><div className="panel-head"><div><h2>{t.quick}</h2><p>Start your production workflow</p></div></div><div className="quick-grid"><Quick icon={Lightbulb} title="Find a story idea" onClick={()=>setActive("ideas")}/><Quick icon={BookOpen} title="Write a script" onClick={openNew}/><Quick icon={Headphones} title="Create narration" onClick={()=>setActive("voice")}/><Quick icon={Film} title="Prepare a video" onClick={()=>setActive("videos")}/></div></div><div className="panel"><div className="panel-head"><div><h2>Getting started</h2><p>Next setup tasks</p></div></div><p className="task">01 <b>Create and save a story draft</b></p><p className="task">02 <b>Connect the Neon database</b></p><p className="task">03 <b>Configure YouTube publishing</b></p></div></section>
         </> : active==="stories" ? <><div className="page-head"><div><div className="eyebrow">YOUR CONTENT</div><h1>{t.stories}</h1></div><button className="primary" onClick={openNew}><Plus size={17}/>{t.create}</button></div><div className="toolbar"><Search size={17}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder={t.search}/></div>{filtered.length? <div className="story-list">{filtered.map(s=><div className="story-row" key={s.id}><BookOpen/><div className="story-info"><b>{s.title}</b><small>{s.language} · {s.date} · {s.script.trim()?s.script.trim().split(/\s+/).length+" words":"No script yet"}</small>{s.script.trim()&&<p className="story-excerpt">{s.script.slice(0,180)}{s.script.length>180?"…":""}</p>}</div><span className="planned">{s.status}</span><button className="story-action" title="Edit story" onClick={()=>openEdit(s)}><Pencil size={15}/></button><button className="story-action danger" title="Delete story" onClick={()=>deleteStory(s.id)}><Trash2 size={15}/></button></div>)}</div>:<div className="empty"><BookOpen size={38}/><b>{t.empty}</b><button className="secondary" onClick={openNew}>{t.create}</button></div>}</> : active==="writer" ? <><div className="page-head"><div><div className="eyebrow">STRUCTURED STORY DEVELOPMENT</div><h1>Script Writer</h1><p className="page-subtitle">Build an editable scene outline from your premise. This is a local writing assistant, not an AI text generator.</p></div></div><div className="writer-layout"><section className="panel writer-brief"><h2>Story brief</h2><label>Story title</label><input className="field" value={writerTitle} onChange={e=>setWriterTitle(e.target.value)} placeholder="Give your story a working title" maxLength={160}/><label>Premise / what happens?</label><textarea className="field writer-premise" value={writerPremise} onChange={e=>setWriterPremise(e.target.value)} placeholder="Describe the main character, their goal, the obstacle and what is at stake…"/><div className="writer-options"><div><label>Genre</label><select className="field" value={writerGenre} onChange={e=>setWriterGenre(e.target.value)}>{["Drama","Mystery","Thriller","Inspiration","Comedy","Adventure","Documentary"].map(x=><option key={x}>{x}</option>)}</select></div><div><label>Language</label><select className="field" value={writerLanguage} onChange={e=>setWriterLanguage(e.target.value)}><option>English</option><option>Urdu</option><option>English + Urdu</option></select></div><div><label>Scenes</label><select className="field" value={writerScenes} onChange={e=>setWriterScenes(e.target.value)}>{["3","4","5","6"].map(x=><option key={x} value={x}>{x} scenes</option>)}</select></div></div><button className="primary" onClick={buildOutline} disabled={!writerTitle.trim()||!writerPremise.trim()}><FilePenLine size={16}/>Build scene outline</button></section><section className="panel writer-result"><div className="panel-head"><div><h2>Script outline</h2><p>Generated from your brief; edit every line.</p></div></div><textarea className="field writer-output" value={writerOutput} onChange={e=>setWriterOutput(e.target.value)} placeholder="Your editable scene-by-scene outline will appear here…"/><div className="writer-save-row"><span className="muted">{writerOutput.trim()?writerOutput.trim().split(/\\s+/).length+" words":"No outline yet"}</span><button className="primary" onClick={saveWriterDraft} disabled={!writerTitle.trim()||!writerOutput.trim()}><Save size={16}/>Save to Story Library</button></div></section></div></> : active==="ideas" ? <><div className="page-head"><div><div className="eyebrow">CURATED STARTING POINTS</div><h1>Story Ideas</h1><p className="page-subtitle">Choose a premise, then turn it into an editable draft.</p></div></div><div className="idea-toolbar"><div className="toolbar"><Search size={17}/><input value={ideaSearch} onChange={e=>setIdeaSearch(e.target.value)} placeholder="Search ideas, themes or genres…"/></div><div className="idea-filters">{["All","Mystery","Drama","Thriller","Inspiration"].map(category=><button key={category} className={ideaCategory===category?"filter-chip selected":"filter-chip"} onClick={()=>setIdeaCategory(category)}>{category}</button>)}</div></div><div className="idea-grid">{filteredIdeas.map((idea,index)=><article className="idea-card" key={idea.title}><div className="idea-card-top"><span className="idea-category">{idea.category}</span><span className="idea-number">{String(index+1).padStart(2,"0")}</span></div><h2>{idea.title}</h2><p>{idea.hook}</p><div className="idea-beats"><b>STORY DIRECTION</b><ol>{idea.beats.split("|").map((beat,i)=><li key={i}>{beat}</li>)}</ol></div><button className="primary" onClick={()=>useIdea(idea)}><Plus size={16}/>Use this idea</button></article>)}</div>{filteredIdeas.length===0&&<div className="empty"><Lightbulb size={34}/><b>No matching ideas found.</b><button className="secondary" onClick={()=>{setIdeaSearch("");setIdeaCategory("All")}}>Clear filters</button></div>}<div className="preview"><span>CURATED IDEA BANK</span> These are built-in writing prompts, not AI-generated content. You can edit every premise after adding it to your Story Library.</div></> : <div className="module"><div className="eyebrow">NOSHAABSTUDIO MODULE</div><h1>{titleText}</h1><p>This section is scaffolded for a later milestone. Story drafts and scripts can now be created, edited, searched and saved locally.</p><div className="preview">STORY LIBRARY WORKING · EXTERNAL INTEGRATIONS PENDING</div><p>Authentication, Neon cloud sync, AI voice generation, Seedance video production and YouTube publishing are not connected in this preview.</p></div>}
-        <footer>NOSHAABSTUDIO · YOUTUBE STORIES WORKSPACE <span>v0.2.0 · LOCAL STORY LIBRARY</span></footer>
+        <footer>NOSHAABSTUDIO · YOUTUBE STORIES WORKSPACE <span>v0.3.0 · NEON CLOUD STORY LIBRARY</span></footer>
       </div>
     </main>
-    {modal&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setModal(false)}}><div className="modal story-modal"><div className="modal-head"><div><small>STORY LIBRARY</small><h2>{editingId===null?t.create:"Edit story"}</h2></div><button className="icon-btn" onClick={()=>setModal(false)}><X/></button></div><label>{t.title}</label><input className="field" value={title} onChange={e=>setTitle(e.target.value)} placeholder="e.g. The Lantern in the Rain" maxLength={160}/><label>{t.language}</label><select className="field" value={storyLang} onChange={e=>setStoryLang(e.target.value)}><option>English</option><option>Urdu</option><option>English + Urdu</option></select><label>Story script / notes</label><textarea className="field script-field" value={script} onChange={e=>setScript(e.target.value)} placeholder="Write your story, scene outline, narration or notes here…"/><div className="modal-actions"><button className="secondary" onClick={()=>setModal(false)}>{t.cancel}</button><button className="primary" onClick={saveStory} disabled={!title.trim()}><Save size={16}/>{t.save}</button></div><small className="modal-note">Saved in this browser using local storage. It is not yet synced to Neon or another device.</small></div></div>}
+    {modal&&<div className="modal-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget)setModal(false)}}><div className="modal story-modal"><div className="modal-head"><div><small>STORY LIBRARY</small><h2>{editingId===null?t.create:"Edit story"}</h2></div><button className="icon-btn" onClick={()=>setModal(false)}><X/></button></div><label>{t.title}</label><input className="field" value={title} onChange={e=>setTitle(e.target.value)} placeholder="e.g. The Lantern in the Rain" maxLength={160}/><label>{t.language}</label><select className="field" value={storyLang} onChange={e=>setStoryLang(e.target.value)}><option>English</option><option>Urdu</option><option>English + Urdu</option></select><label>Story script / notes</label><textarea className="field script-field" value={script} onChange={e=>setScript(e.target.value)} placeholder="Write your story, scene outline, narration or notes here…"/><div className="modal-actions"><button className="secondary" onClick={()=>setModal(false)}>{t.cancel}</button><button className="primary" onClick={saveStory} disabled={!title.trim()}><Save size={16}/>{t.save}</button></div><small className="modal-note">Your drafts sync to your private Neon workspace. A local browser cache is also maintained.</small></div></div>}
   </div>;
 }
 function Stat({icon:Icon,label,value,note}:any){return <div className="stat-card"><div className="stat-top"><span>{label}</span><Icon size={18}/></div><strong>{value}</strong><small>{note}</small></div>}
