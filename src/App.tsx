@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { createStory, deleteStory as deleteCloudStory, generateScript, getStories, updateStory, getConnectedAccounts } from "./storyApi";
+import { createStory, deleteStory as deleteCloudStory, generateScript, getStories, updateStory, getConnectedAccounts, startSocialConnection } from "./storyApi";
 import { Activity, BookOpen, Clapperboard, Film, Headphones, Lightbulb, Plus, Search, Settings, Youtube, Languages, X, Pencil, Trash2, Save, FilePenLine } from "lucide-react";
 
 type Story = { id: string | number; title: string; language: string; status: string; date: string; script: string; updatedAt: number };
@@ -99,6 +99,8 @@ export default function App() {
   const [connectedAccounts,setConnectedAccounts] = useState<Awaited<ReturnType<typeof getConnectedAccounts>>>([]);
   const [connectionsLoading,setConnectionsLoading] = useState(false);
   const [connectionsError,setConnectionsError] = useState("");
+  const [connectingPlatform,setConnectingPlatform] = useState("");
+  const [connectionMessage,setConnectionMessage] = useState("");
   const t = labels[lang];
   useEffect(() => {
     if (active !== "settings") return;
@@ -177,6 +179,17 @@ export default function App() {
     void sync();
     return () => { active = false; };
   }, []);
+  const connectSocialAccount = async (provider:"youtube"|"facebook"|"instagram"|"bilibili") => {
+    setConnectingPlatform(provider);
+    setConnectionMessage("");
+    try {
+      const result = await startSocialConnection(provider);
+      window.location.assign(result.authorization_url);
+    } catch (error) {
+      setConnectionMessage(error instanceof Error ? error.message : "Unable to start account connection.");
+      setConnectingPlatform("");
+    }
+  };
   const filtered = useMemo(()=>stories.filter(s=>(s.title+" "+s.script).toLowerCase().includes(query.toLowerCase())),[stories,query]);
   const openNew = () => { setEditingId(null); setTitle(""); setScript(""); setStoryLang("English"); setModal(true); };
   const openEdit = (story: Story) => { setEditingId(story.id); setTitle(story.title); setScript(story.script); setStoryLang(story.language); setModal(true); };
@@ -254,6 +267,7 @@ export default function App() {
           <div className="page-head"><div><div className="eyebrow">SECURE SOCIAL CONNECTIONS</div><h1>Connected Accounts</h1><p className="page-subtitle">Manage multiple channels and social profiles from one private workspace.</p></div></div>
           <div className="preview"><span>ACCOUNT SECURITY</span> Public registration is disabled. Social account tokens will be stored server-side only; passwords and access tokens are never requested in this screen.</div>
           {connectionsError && <div className="writer-error">{connectionsError}</div>}
+          {connectionMessage && <div className="writer-error" role="alert">{connectionMessage}</div>}
           {connectionsLoading ? <div className="empty">Checking your connected accounts…</div> : <div className="idea-grid social-grid">
             {[
               {id:"youtube",name:"YouTube",description:"Connect multiple YouTube channels for publishing and channel analytics.",detail:"Google OAuth · YouTube Data API"},
@@ -266,7 +280,8 @@ export default function App() {
                 <div className="idea-card-top"><span className="idea-category">{platform.detail}</span><span className="idea-number">{accounts.length} CONNECTED</span></div>
                 <h2>{platform.name}</h2><p>{platform.description}</p>
                 {accounts.length ? <div className="connected-account-list">{accounts.map(account=><div className="connected-account" key={account.id}><b>{account.account_name || account.channel_title || account.username || account.external_account_id || "Connected account"}</b><span className="planned">{account.status}</span></div>)}</div> : <div className="preview"><span>NOT CONNECTED</span>No account authorization is stored for this platform yet.</div>}
-                <small className="modal-note">Multiple accounts supported · {platform.detail}. OAuth app credentials are required before secure account authorization can be activated.</small>
+                <button className="secondary social-connect" onClick={()=>connectSocialAccount(platform.id as "youtube"|"facebook"|"instagram"|"bilibili")} disabled={connectingPlatform===platform.id || platform.id==="bilibili"}>{connectingPlatform===platform.id?"Connecting…":platform.id==="bilibili"?"Bilibili app approval required":"Connect "+platform.name}</button>
+                <small className="modal-note">Multiple accounts supported · {platform.detail}. {platform.id==="bilibili"?"Bilibili requires an approved Open Platform application.":"Use Connect to authorize another account; each channel or Page is stored independently."}</small>
               </article>;
             })}
           </div>}
