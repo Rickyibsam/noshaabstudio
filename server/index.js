@@ -63,7 +63,43 @@ async function workspaceForUser(userId) {
     throw error;
   } finally { client.release(); }
 }
-function languageCode(value) {
+
+async function generateScript(body) {
+  const base = process.env.NEON_AI_GATEWAY_BASE_URL;
+  const key = process.env.NEON_AI_GATEWAY_TOKEN;
+  if (!base || !key) throw new Error("AI Gateway credentials are not configured.");
+  const modelsResponse = await fetch(base.replace(/\\/$/, "") + "/v1/models", { headers: { Authorization: "Bearer " + key } });
+  const catalog = await modelsResponse.json().catch(() => ({}));
+  if (!modelsResponse.ok) throw new Error("Could not load the AI model catalogue.");
+  const models = Array.isArray(catalog.data) ? catalog.data : [];
+  const enabled = models.filter(m => m.enabled !== false && !m.unavailable_reason);
+  if (!enabled.length) throw new Error("AI Gateway has no enabled models. Add prepaid AI credits in Neon Billing.");
+  const model = enabled.find(m => /gpt-5-mini|claude-haiku|gemini.*flash/i.test(m.id || m.name || "")) || enabled[0];
+  const format = String(body.format || "Long-form").slice(0,40);
+  const language = String(body.language || "English").slice(0,40);
+  const prompt = [
+    "Write an original, production-ready YouTube story script. Do not imitate living writers or reproduce copyrighted works.",
+    "Include a compelling opening hook, character motivations, scene headings, visual direction, natural dialogue, narration, transitions and a satisfying ending.",
+    "Title: " + String(body.title || "Untitled").slice(0,160),
+    "Premise: " + String(body.premise || "").slice(0,6000),
+    "Genre: " + String(body.genre || "Drama").slice(0,60),
+    "Language: " + language + ". For English + Urdu, use fluent bilingual dialogue.",
+    "Format: " + format,
+    "Target scenes: " + Math.max(3,Math.min(12,Number(body.scenes)||5)),
+    format.toLowerCase().includes("short") ? "Target 45–60 seconds with immediate hook." : "Create a substantial long-form YouTube story with a complete beginning, middle and ending.",
+    "Use scene format: SCENE 01 — TITLE, VISUAL, NARRATION, DIALOGUE, AUDIO / TRANSITION."
+  ].join("\\n\\n");
+  const response = await fetch(base.replace(/\\/$/, "") + "/v1/chat/completions", {
+    method:"POST", headers:{Authorization:"Bearer "+key,"Content-Type":"application/json"},
+    body:JSON.stringify({model:model.id,messages:[{role:"system",content:"You are an expert original YouTube story writer."},{role:"user",content:prompt}],max_tokens:format.toLowerCase().includes("short")?1800:6500,temperature:0.75})
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result?.error?.message || result?.message || "AI generation failed.");
+  const script = result?.choices?.[0]?.message?.content;
+  if (typeof script !== "string" || !script.trim()) throw new Error("AI returned an empty script.");
+  return {script:script.trim(),model:model.id};
+}
+\nfunction languageCode(value) {
   const v = String(value || "English").toLowerCase();
   return v.includes("urdu") && v.includes("english") ? "mixed" : v.includes("urdu") ? "ur" : "en";
 }
@@ -85,6 +121,12 @@ async function handler(req, res) {
   catch { return send(res, 401, { error: "Unauthorized. Please sign in again." }); }
   if (!userId) return send(res, 401, { error: "Unauthorized. Please sign in again." });
   try {
+    if (req.method === "POST" && url.pathname === "/generate") {
+      const body = await readBody(req);
+      if (!String(body.premise || "").trim()) return send(res, 400, { error: "Please enter a story premise." });
+      try { return send(res, 200, await generateScript(body)); }
+      catch (error) { console.error("AI generation failed:", error instanceof Error ? error.message : "unknown"); return send(res, 502, { error: error instanceof Error ? error.message : "AI generation failed." }); }
+    }
     const workspace = await workspaceForUser(userId);
     if (req.method === "GET" && url.pathname === "/stories") {
       const result = await pool.query("SELECT id,title,language,status,script_json,created_at,updated_at FROM public.stories WHERE workspace_id=$1 ORDER BY updated_at DESC", [workspace.id]);
