@@ -78,3 +78,9 @@ export async function getConnectedAccounts(): Promise<ConnectedAccount[]> {
   const result = await request<{ integrations: ConnectedAccount[] }>("integrations");
   return result?.integrations ?? [];
 }
+
+export async function startSocialConnection(provider: "youtube" | "facebook" | "instagram" | "bilibili"): Promise<{ authorization_url: string }> {
+  const result = await request<{ authorization_url: string }>(`integrations/${provider}/connect`, "POST", {});
+  if (!result?.authorization_url) throw new Error("This platform is not ready for authorization yet.");
+  return result;
+}
