@@ -48,12 +48,12 @@ export async function deleteStory(id: string): Promise<void> {
 }
 
 export async function generateScript(input: { title: string; premise: string; genre: string; language: string; scenes: number; format: string }): Promise<{ script: string; model: string }> {
-  const aiUrl = import.meta.env.VITE_NEON_AI_API_URL;
-  if (!aiUrl || !authClient) throw new Error("AI Script Generation is not configured.");
+  const aiUrl = "https://br-sparkling-voice-befmzfax-storysafer.compute.c-9.us-east-2.aws.neon.tech/";
+  if (!authClient) throw new Error("AI Script Generation is not configured.");
   const tokenResult: any = await authClient.token();
   const token = tokenResult?.data?.token;
   if (!token) throw new Error(tokenResult?.error?.message || "Your secure session token is unavailable.");
-  const response = await fetch(new URL("generate", aiUrl.endsWith("/") ? aiUrl : aiUrl + "/"), {
+  const response = await fetch(new URL("generate", aiUrl), {
     method: "POST",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: JSON.stringify(input)
