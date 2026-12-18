@@ -377,7 +377,7 @@ main{width:min(100%,680px);border:1px solid #665333;border-radius:22px;padding:3
         } catch(error) { await client.query("ROLLBACK"); throw error; }
         finally { client.release(); }
       }
-      const mediaMatch=url.pathname.match(/^\\/internal\\/production\\/jobs\\/([0-9a-f-]{36})\\/media$/i);
+      const mediaMatch=url.pathname.match(/^\/internal\/production\/jobs\/([0-9a-f-]{36})\/media$/i);
       if (req.method==="POST" && mediaMatch) {
         const contentType=String(req.headers["content-type"]||"application/octet-stream").split(";")[0].trim().toLowerCase();
         const allowedMime=new Set(["video/mp4","video/webm","audio/mpeg","audio/wav","image/png","image/jpeg","image/webp"]);
@@ -467,7 +467,7 @@ main{width:min(100%,680px);border:1px solid #665333;border-radius:22px;padding:3
       );
       return send(res,200,{media:result.rows.map(row=>({...row,download_url:API_ORIGIN+"/media/"+row.id}))});
     }
-    const mediaDownloadMatch=url.pathname.match(/^\\/media\\/([0-9a-f-]{36})$/i);
+    const mediaDownloadMatch=url.pathname.match(/^\/media\/([0-9a-f-]{36})$/i);
     if(req.method==="GET" && mediaDownloadMatch) {
       const result=await pool.query(
         "SELECT file_name,mime_type,file_size,file_data FROM public.media_assets WHERE id=$1 AND workspace_id=$2",
