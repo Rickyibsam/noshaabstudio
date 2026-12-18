@@ -1,0 +1,18 @@
+{
+  "title": "The Seed in the Concrete",
+  "language": "English",
+  "scenes": [
+    {
+      "title": "A tiny beginning",
+      "prompt": "Cinematic 480p wide shot of a quiet city sidewalk at dawn, a child kneels beside a tiny green seedling growing through a crack in concrete, gentle golden sunrise, slow camera push-in, hopeful mood, no text"
+    },
+    {
+      "title": "Neighbours join in",
+      "prompt": "Cinematic wide shot of neighbours bringing small pots and watering cans to a neglected city sidewalk, planting flowers together, warm natural daylight, gentle tracking camera, uplifting community atmosphere, no text"
+    },
+    {
+      "title": "A street transformed",
+      "prompt": "Cinematic wide shot of the same street transformed into a colourful community garden, neighbours smiling and watering plants, sunlight through green leaves, slow camera pan, joyful hopeful ending, no text"
+    }
+  ]
+}
