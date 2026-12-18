@@ -86,6 +86,44 @@ class StudioWorker:
             f"Story language metadata: {language}. Do not render words, subtitles, logos or watermarks."
         )
 
+    def scene_prompts(self, job: dict) -> list[str]:
+        """Turn a story script into a short sequence of distinct cinematic shots."""
+        script = self.script_text(job)
+        title = str(job.get("title") or "Original story")[:140]
+        language = str(job.get("language") or "en")
+        headings = list(re.finditer(r"(?im)^\\s*SCENE\\s+\\d+[^\\n]*", script))
+        chunks: list[str] = []
+        if len(headings) >= 2:
+            for index, match in enumerate(headings[:4]):
+                end = headings[index + 1].start() if index + 1 < len(headings) else len(script)
+                block = script[match.start():end].strip()
+                chunks.append(block[:900])
+        else:
+            paragraphs = [p.strip() for p in re.split(r"\\n\\s*\\n", script) if len(p.strip()) > 80]
+            if len(paragraphs) >= 2:
+                chunks = paragraphs[:3]
+            else:
+                sentences = [s.strip() for s in re.split(r"(?<=[.!?])\\s+", script) if s.strip()]
+                groups = max(1, min(3, len(sentences)))
+                chunks = [" ".join(sentences[i::groups])[:900] for i in range(groups)]
+        if not chunks:
+            chunks = [script[:900] or title]
+        target = 1 if job.get("job_type") == "visuals" else (4 if job.get("job_type") == "long_video" else 3)
+        if len(chunks) < target:
+            chunks = [chunks[i % len(chunks)] for i in range(target)]
+        return [
+            (
+                f"Shot {i + 1} of a connected cinematic animated film, story title: {title}. "
+                f"Visual direction for this shot: {chunk}. "
+                "Maintain the same character designs, clothing, age, facial features and color palette "
+                "across every shot. Show visible character action and emotion, not a still image. "
+                "Use cinematic 3D animation, expressive faces, detailed environment, motivated camera "
+                "movement, dramatic but natural lighting, coherent anatomy and film-quality composition. "
+                f"Story language metadata: {language}. No text, subtitles, logos or watermark."
+            )
+            for i, chunk in enumerate(chunks[:target])
+        ]
+
     def generate_video(self, job: dict, output_dir: Path) -> tuple[Path, str]:
         try:
             import torch
@@ -101,7 +139,12 @@ class StudioWorker:
             raise RuntimeError("Kaggle GPU is unavailable. Enable a GPU accelerator and restart the notebook.")
         gpu = torch.cuda.get_device_name(0)
         print(f"GPU ready: {gpu}")
-        self.progress(job["id"], "running", 8)
+        safe_id = re.sub(r"[^a-zA-Z0-9_-]", "", str(job["id"]))
+        output = output_dir / f"{safe_id}.mp4"
+        work_dir = output_dir / f"{safe_id}_shots"
+        work_dir.mkdir(parents=True, exist_ok=True)
+        prompts = self.scene_prompts(job)
+        self.progress(job["id"], "running", 5)
         pipe = WanPipeline.from_pretrained(
             "Wan-AI/Wan2.1-T2V-1.3B-Diffusers", torch_dtype=torch.float16
         )
@@ -111,22 +154,50 @@ class StudioWorker:
             pipe.to("cuda")
         if hasattr(pipe, "enable_vae_tiling"):
             pipe.enable_vae_tiling()
-        self.progress(job["id"], "running", 18)
-        result = pipe(
-            prompt=self.prompt_for(job),
-            negative_prompt="blurry, distorted, low quality, watermark, text, logo, malformed",
-            height=480, width=832, num_frames=49, num_inference_steps=25,
-            guidance_scale=5.0,
-            generator=torch.Generator(device="cuda").manual_seed(42),
-        )
-        self.progress(job["id"], "running", 90)
-        safe_id = re.sub(r"[^a-zA-Z0-9_-]", "", str(job["id"]))
-        output = output_dir / f"{safe_id}.mp4"
-        export_to_video(result.frames[0], str(output), fps=16)
-        del result, pipe
-        torch.cuda.empty_cache()
+
+        clips: list[Path] = []
+        try:
+            for index, prompt in enumerate(prompts):
+                percent = 10 + int(index * 72 / len(prompts))
+                self.progress(job["id"], "running", percent)
+                print(f"Rendering cinematic shot {index + 1}/{len(prompts)}")
+                result = pipe(
+                    prompt=prompt,
+                    negative_prompt="blurry, distorted, low quality, watermark, text, logo, malformed hands, extra limbs, flicker, static image",
+                    height=480, width=832, num_frames=49, num_inference_steps=25,
+                    guidance_scale=5.0,
+                    generator=torch.Generator(device="cuda").manual_seed(4200 + index),
+                )
+                clip = work_dir / f"shot_{index + 1:02d}.mp4"
+                export_to_video(result.frames[0], str(clip), fps=16)
+                clips.append(clip)
+                del result
+                torch.cuda.empty_cache()
+
+            # Re-encode and join shots into one continuous MP4 for reliable playback.
+            concat_file = work_dir / "concat.txt"
+            concat_file.write_text("".join(f"file '{p.as_posix()}'\\n" for p in clips), encoding="utf-8")
+            ffmpeg = shutil.which("ffmpeg")
+            if not ffmpeg:
+                subprocess.run([sys.executable, "-m", "pip", "install", "-q", "imageio-ffmpeg"], check=True)
+                import imageio_ffmpeg
+                ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+            self.progress(job["id"], "running", 88)
+            subprocess.run(
+                [ffmpeg, "-y", "-f", "concat", "-safe", "0", "-i", str(concat_file),
+                 "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
+                 "-movflags", "+faststart", str(output)],
+                check=True, capture_output=True, text=True
+            )
+        finally:
+            del pipe
+            torch.cuda.empty_cache()
         if not output.exists() or output.stat().st_size < 1024:
             raise RuntimeError("Video render did not produce a valid MP4 file.")
+        duration = subprocess.run(
+            [ffmpeg, "-i", str(output)], capture_output=True, text=True
+        ).stderr
+        print(f"Rendered {len(clips)} connected shots. {duration.split('Duration:')[-1].split(',')[0] if 'Duration:' in duration else ''}")
         return output, gpu
 
     def generate_voice(self, job: dict, output_dir: Path) -> Path:
