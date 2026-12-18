@@ -15,8 +15,8 @@ This is the first **actual open-model inference prototype** for the Studio's own
 1. Open [Kaggle Notebooks](https://www.kaggle.com/code) and create a notebook.
 2. Select a GPU accelerator if your free quota and availability allow it.
 3. Enable Internet in notebook settings so the public model weights and Python packages can be fetched.
-4. Upload `kaggle/wan_video_engine.py` as a notebook input, or paste its contents into a cell.
-5. Install dependencies in a cell:
+4. For the simplest setup, import `kaggle/noshaabstudio_wan_t2v.ipynb` into Kaggle as a notebook. It already contains the setup, GPU check, prompt field, model load, generation and MP4 export cells. Alternatively, upload `kaggle/wan_video_engine.py` as a notebook input.
+5. If using the standalone worker, install dependencies in a cell:
 
    ```python
    !pip install -q "diffusers>=0.32.2" "transformers>=4.46.0" accelerate sentencepiece ftfy "imageio[ffmpeg]" imageio-ffmpeg
@@ -39,7 +39,7 @@ This is the first **actual open-model inference prototype** for the Studio's own
 
 ## Model and commercial-use review
 
-Model weights are published by the upstream Wan project. Review the exact model-card license, attribution requirements, output policy, and commercial-use conditions before offering generated clips commercially. This prototype does not certify generated content or grant rights to third-party assets in prompts.
+The selected Diffusers checkpoint is listed as Apache-2.0 on its [official Hugging Face model card](https://huggingface.co/Wan-AI/Wan2.1-T2V-1.3B-Diffusers). Review the license text, attribution requirements, model-card usage conditions, and third-party asset rights before offering generated clips commercially. This prototype does not certify generated content or grant rights to third-party assets in prompts.
 
 ## Next engineering stages
 
