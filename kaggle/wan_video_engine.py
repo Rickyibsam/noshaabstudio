@@ -39,7 +39,8 @@ def main() -> int:
     shots = []
     if args.shots_json:
         try:
-            shots = json.loads(Path(args.shots_json).read_text(encoding="utf-8"))
+            storyboard = json.loads(Path(args.shots_json).read_text(encoding="utf-8"))
+            shots = storyboard.get("scenes") if isinstance(storyboard, dict) else storyboard
         except Exception as exc:
             raise SystemExit("Could not read --shots-json: " + type(exc).__name__)
         if not isinstance(shots, list) or not 1 <= len(shots) <= 12:
@@ -50,12 +51,14 @@ def main() -> int:
         if not args.prompt.strip():
             raise SystemExit("Provide --prompt, --shots-json, or set NOSHAAB_PROMPT.")
         shots = [{"title": "Scene 1", "prompt": args.prompt.strip()}]
-    if args.frames < 9 or args.frames > 81:
-        raise SystemExit("--frames must be between 9 and 81 for this prototype.")
-    if args.height > 480 or args.width > 832 or args.height % 16 or args.width % 16:
-        raise SystemExit("For the free-GPU prototype use dimensions up to 480x832, divisible by 16.")
+    if args.frames < 9 or args.frames > 81 or (args.frames - 1) % 4:
+        raise SystemExit("--frames must be 9–81 and follow the model's 4n+1 frame rule.")
+    if args.height < 256 or args.width < 256 or args.height > 480 or args.width > 832 or args.height % 16 or args.width % 16:
+        raise SystemExit("For the free-GPU prototype use dimensions from 256x256 up to 480x832, divisible by 16.")
     if args.steps < 10 or args.steps > 50:
         raise SystemExit("--steps must be between 10 and 50.")
+    if args.fps < 8 or args.fps > 30:
+        raise SystemExit("--fps must be between 8 and 30.")
 
     import torch
     from diffusers import WanPipeline
@@ -75,7 +78,6 @@ def main() -> int:
         "model": MODEL_ID,
     }, indent=2))
 
-    generator = torch.Generator(device="cuda").manual_seed(args.seed)
     print("Loading open model weights. First run may take time and uses Kaggle notebook storage.")
     pipe = WanPipeline.from_pretrained(MODEL_ID, torch_dtype=torch.float16)
     # CPU offload reduces peak VRAM use on free-tier T4-class GPUs.
