@@ -359,6 +359,44 @@ main{width:min(100%,680px);border:1px solid #665333;border-radius:22px;padding:3
       }
     }
     const workspace = await workspaceForUser(userId);
+    if (req.method === "GET" && url.pathname === "/production/jobs") {
+      const result = await pool.query(
+        "SELECT j.id,j.story_id,s.title AS story_title,j.job_type,j.status,j.progress,j.error_message,j.created_at,j.updated_at FROM public.production_jobs j JOIN public.stories s ON s.id=j.story_id WHERE s.workspace_id=$1 ORDER BY j.created_at DESC LIMIT 100",
+        [workspace.id]
+      );
+      return send(res,200,{jobs:result.rows});
+    }
+    if (req.method === "POST" && url.pathname === "/production/jobs") {
+      const body = await readBody(req);
+      const storyId = String(body.story_id || "");
+      const jobType = String(body.job_type || "");
+      const allowedTypes = new Set(["voice","visuals","long_video","shorts","thumbnail","publish"]);
+      if (!/^[0-9a-f-]{36}$/i.test(storyId)) return send(res,400,{error:"A valid story_id is required."});
+      if (!allowedTypes.has(jobType)) return send(res,400,{error:"Unsupported production job type."});
+      const story = await pool.query("SELECT id FROM public.stories WHERE id=$1 AND workspace_id=$2",[storyId,workspace.id]);
+      if (!story.rowCount) return send(res,404,{error:"Story not found in this workspace."});
+      const result = await pool.query(
+        "INSERT INTO public.production_jobs(story_id,job_type,status,progress) VALUES($1,$2,'queued',0) RETURNING id,story_id,job_type,status,progress,error_message,created_at,updated_at",
+        [storyId,jobType]
+      );
+      await pool.query("UPDATE public.stories SET status='producing',updated_at=now() WHERE id=$1 AND workspace_id=$2 AND status IN ('draft','approved')",[storyId,workspace.id]);
+      return send(res,201,{job:result.rows[0]});
+    }
+    const productionJobMatch = url.pathname.match(/^\/production\/jobs\/([0-9a-f-]{36})$/i);
+    if (productionJobMatch && req.method === "GET") {
+      const result = await pool.query(
+        "SELECT j.id,j.story_id,s.title AS story_title,j.job_type,j.status,j.progress,j.error_message,j.created_at,j.updated_at FROM public.production_jobs j JOIN public.stories s ON s.id=j.story_id WHERE j.id=$1 AND s.workspace_id=$2",
+        [productionJobMatch[1],workspace.id]
+      );
+      return result.rowCount ? send(res,200,{job:result.rows[0]}) : send(res,404,{error:"Production job not found."});
+    }
+    if (productionJobMatch && req.method === "POST" && url.pathname.endsWith("/cancel")) {
+      const result = await pool.query(
+        "UPDATE public.production_jobs j SET status='cancelled',updated_at=now() FROM public.stories s WHERE j.story_id=s.id AND j.id=$1 AND s.workspace_id=$2 AND j.status='queued' RETURNING j.id,j.story_id,j.job_type,j.status,j.progress,j.updated_at",
+        [productionJobMatch[1],workspace.id]
+      );
+      return result.rowCount ? send(res,200,{job:result.rows[0]}) : send(res,409,{error:"Job cannot be cancelled because it is not queued or was not found."});
+    }
     const connectMatch = url.pathname.match(/^\/integrations\/([a-z]+)\/connect$/);
     if (req.method === "POST" && connectMatch) {
       const provider = connectMatch[1];
