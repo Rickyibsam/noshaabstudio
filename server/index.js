@@ -268,7 +268,8 @@ async function checkKaggleConnection() {
       }
     });
     const result = check.parsed?.result;
-    if (!check.response.ok || check.parsed?.error || result?.isError) {
+    const hasToolPayload = Array.isArray(result?.content) || (result?.structuredContent !== null && typeof result?.structuredContent === "object");
+    if (!check.response.ok || !check.parsed || check.parsed?.error || !result || result.isError || !hasToolPayload) {
       const statusCode = check.response.status;
       return { configured: true, connected: false, status: statusCode === 401 || statusCode === 403 ? "unauthorized" : "check_failed" };
     }
