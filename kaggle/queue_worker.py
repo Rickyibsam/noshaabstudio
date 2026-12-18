@@ -162,10 +162,12 @@ class StudioWorker:
                 percent = 10 + int(index * 72 / len(prompts))
                 self.progress(job["id"], "running", percent)
                 print(f"Rendering cinematic shot {index + 1}/{len(prompts)}")
+                # Shorts render in native portrait orientation (9:16); other jobs remain landscape.
+                frame_height, frame_width = (832, 480) if job.get("job_type") == "shorts" else (480, 832)
                 result = pipe(
                     prompt=prompt,
                     negative_prompt="blurry, distorted, low quality, watermark, text, logo, malformed hands, extra limbs, flicker, static image",
-                    height=480, width=832, num_frames=49, num_inference_steps=25,
+                    height=frame_height, width=frame_width, num_frames=49, num_inference_steps=25,
                     guidance_scale=5.0,
                     generator=torch.Generator(device="cuda").manual_seed(4200 + index),
                 )
