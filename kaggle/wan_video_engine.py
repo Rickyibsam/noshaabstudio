@@ -125,7 +125,7 @@ def main() -> int:
         import imageio_ffmpeg
         concat_file = shot_dir / "concat.txt"
         concat_file.write_text(
-            "".join("file '" + str(path).replace("'", "'\\''") + "'\\n" for path in clip_paths),
+            "".join(f"file '{path.as_posix()}\n" for path in clip_paths),
             encoding="utf-8",
         )
         ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
