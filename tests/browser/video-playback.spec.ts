@@ -14,7 +14,8 @@ test("browser-rendered video plays and contains a live audio track", async ({ pa
   });
 
   await page.goto("/");
-  await page.getByRole("button", { name: "Video Studio" }).click();
+  await expect(page.locator("nav button").nth(6)).toBeVisible();
+  await page.locator("nav button").nth(6).click();
   await expect(page.getByRole("heading", { name: "Video Studio" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Create free video" })).toBeEnabled();
   await page.getByRole("button", { name: "Create free video" }).click();
