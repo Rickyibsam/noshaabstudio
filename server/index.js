@@ -1,5 +1,5 @@
 import http from "node:http";
-import { randomBytes, createHash, createCipheriv } from "node:crypto";
+import { randomBytes, createHash, createCipheriv, timingSafeEqual } from "node:crypto";
 import { Pool } from "pg";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 
@@ -36,6 +36,15 @@ async function readBody(req) {
   }
   return raw ? JSON.parse(raw) : {};
 }
+function workerAuthorized(req) {
+  const configured = process.env.PRODUCTION_WORKER_TOKEN || "";
+  const supplied = String(req.headers.authorization || "").replace(/^Bearer\\s+/i, "");
+  if (!configured || !supplied) return false;
+  const expected = Buffer.from(configured, "utf8");
+  const actual = Buffer.from(supplied, "utf8");
+  return expected.length === actual.length && timingSafeEqual(expected, actual);
+}
+
 async function userFromRequest(req) {
   const value = req.headers.authorization || "";
   if (!value.toLowerCase().startsWith("bearer ")) return null;
@@ -326,6 +335,64 @@ main{width:min(100%,680px);border:1px solid #665333;border-radius:22px;padding:3
     } catch (error) {
       const message = error instanceof Error ? error.message : "Social account authorization failed.";
       return res.writeHead(302,{Location:FRONTEND_ORIGIN+"/?oauth_error="+encodeURIComponent(message.slice(0,180))}).end();
+    }
+  }
+  // Dedicated worker authentication: this secret is never exposed to browser clients.
+  if (url.pathname.startsWith("/internal/production/jobs")) {
+    if (!workerAuthorized(req)) return send(res, 401, { error: "Worker authentication failed." });
+    try {
+      if (req.method === "POST" && url.pathname === "/internal/production/jobs/claim") {
+        const client = await pool.connect();
+        try {
+          await client.query("BEGIN");
+          const claimed = await client.query(
+            `WITH next_job AS (
+              SELECT j.id FROM public.production_jobs j
+              WHERE j.status='queued' AND j.job_type = ANY($1::text[])
+              ORDER BY j.created_at FOR UPDATE SKIP LOCKED LIMIT 1
+            )
+            UPDATE public.production_jobs j
+            SET status='running', progress=1, error_message=NULL, updated_at=now()
+            FROM next_job n, public.stories s
+            WHERE j.id=n.id AND s.id=j.story_id
+            RETURNING j.id,j.story_id,j.job_type,j.status,j.progress,s.title,s.language,s.script_json`,
+            [["visuals","long_video","shorts"]]
+          );
+          await client.query("COMMIT");
+          if (!claimed.rowCount) return send(res,200,{job:null,message:"No supported queued jobs."});
+          const row=claimed.rows[0];
+          const script=typeof row.script_json==="string"?row.script_json:JSON.stringify(row.script_json||{});
+          return send(res,200,{job:{id:row.id,story_id:row.story_id,job_type:row.job_type,status:row.status,progress:row.progress,title:row.title,language:row.language,script}});
+        } catch(error) { await client.query("ROLLBACK"); throw error; }
+        finally { client.release(); }
+      }
+      const progressMatch=url.pathname.match(/^\\/internal\\/production\\/jobs\\/([0-9a-f-]{36})\\/progress$/i);
+      if (req.method==="POST" && progressMatch) {
+        const body=await readBody(req);
+        const status=String(body.status||"running"), progress=Number(body.progress);
+        if (!["running","completed","failed"].includes(status)||!Number.isInteger(progress)||progress<0||progress>100) return send(res,400,{error:"Valid status and integer progress from 0 to 100 are required."});
+        if(status==="completed"&&progress!==100) return send(res,400,{error:"Completed jobs must report 100 percent progress."});
+        const errorMessage=status==="failed"?String(body.error_message||"Worker failed to generate this video.").slice(0,1000):null;
+        const client=await pool.connect();
+        try {
+          await client.query("BEGIN");
+          const updated=await client.query(
+            "UPDATE public.production_jobs SET status=$2,progress=$3,error_message=$4,updated_at=now() WHERE id=$1 AND status='running' RETURNING id,story_id,status,progress,error_message",
+            [progressMatch[1],status,progress,errorMessage]
+          );
+          if(updated.rowCount) {
+            const storyStatus=status==="completed"?"ready":status==="failed"?"draft":"producing";
+            await client.query("UPDATE public.stories SET status=$2,updated_at=now() WHERE id=$1",[updated.rows[0].story_id,storyStatus]);
+          }
+          await client.query("COMMIT");
+          return updated.rowCount?send(res,200,{job:updated.rows[0]}):send(res,404,{error:"Running job not found."});
+        } catch(error) { await client.query("ROLLBACK"); throw error; }
+        finally { client.release(); }
+      }
+      return send(res,404,{error:"Worker route not found."});
+    } catch(error) {
+      console.error("Production worker request failed:",error instanceof Error?error.message:"unknown error");
+      return send(res,500,{error:"Worker request could not be completed."});
     }
   }
   let userId;
