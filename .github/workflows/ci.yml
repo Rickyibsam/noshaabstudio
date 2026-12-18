@@ -31,3 +31,11 @@ jobs:
 
       - name: Confirm Cloudflare output exists
         run: test -f dist/index.html
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Validate Kaggle engine scripts
+        run: python -m py_compile kaggle/gpu_smoke_test.py kaggle/wan_video_engine.py && python -m json.tool kaggle/noshaabstudio_wan_t2v.ipynb > /dev/null && python -m json.tool kaggle/sample_storyboard.json > /dev/null
