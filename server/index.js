@@ -282,10 +282,6 @@ async function handler(req, res) {
   cors(req, res);
   if (req.method === "OPTIONS") { res.writeHead(204); return res.end(); }
   const url = new URL(req.url, "http://localhost");
-  if (req.method === "GET" && url.pathname === "/kaggle/status") {
-    const status = await checkKaggleConnection();
-    return send(res, status.status === "connected" || status.status === "not_configured" ? 200 : 503, status);
-  }
   if (req.method === "GET" && url.pathname === "/health") {
     try { await pool.query("SELECT 1"); return send(res, 200, { ok: true, service: "noshaabstudio-api" }); }
     catch { return send(res, 503, { ok: false, error: "Database unavailable" }); }
@@ -312,6 +308,10 @@ async function handler(req, res) {
   try { userId = await userFromRequest(req); }
   catch { return send(res, 401, { error: "Unauthorized. Please sign in again." }); }
   if (!userId) return send(res, 401, { error: "Unauthorized. Please sign in again." });
+  if (req.method === "GET" && url.pathname === "/kaggle/status") {
+    const status = await checkKaggleConnection();
+    return send(res, status.status === "connected" || status.status === "not_configured" ? 200 : 503, status);
+  }
   try {
     if (req.method === "POST" && url.pathname === "/generate") {
       const body = await readBody(req);
