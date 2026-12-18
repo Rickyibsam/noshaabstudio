@@ -86,9 +86,15 @@ class StudioWorker:
         )
 
     def generate_video(self, job: dict, output_dir: Path) -> tuple[Path, str]:
-        import torch
-        from diffusers import WanPipeline
-        from diffusers.utils import export_to_video
+        try:
+            import torch
+            from diffusers import WanPipeline
+            from diffusers.utils import export_to_video
+        except ImportError:
+            subprocess.run([sys.executable, "-m", "pip", "install", "-q", "diffusers>=0.32.2", "transformers>=4.46.0", "accelerate", "sentencepiece", "ftfy", "imageio[ffmpeg]", "imageio-ffmpeg"], check=True)
+            import torch
+            from diffusers import WanPipeline
+            from diffusers.utils import export_to_video
 
         if not torch.cuda.is_available():
             raise RuntimeError("Kaggle GPU is unavailable. Enable a GPU accelerator and restart the notebook.")
