@@ -143,7 +143,6 @@ function mapStory(row) {
 
 const API_ORIGIN = process.env.PUBLIC_API_URL || "https://noshaabstudio-api.onrender.com";
 const FRONTEND_ORIGIN = "https://noshaabstudio.onrender.com";
-const AI_FUNCTION_URL = "https://br-sparkling-voice-befmzfax-storysafer.compute.c-9.us-east-2.aws.neon.tech/generate";
 const TOKEN_KEY = process.env.TOKEN_ENCRYPTION_KEY || "";
 
 function encryptCredentials(value) {
