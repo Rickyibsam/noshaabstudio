@@ -79,3 +79,16 @@ export async function startSocialConnection(provider: "youtube" | "facebook" | "
   if (!result?.authorization_url) throw new Error("This platform is not ready for authorization yet.");
   return result;
 }
+
+export type KaggleConnectionStatus = {
+  configured: boolean;
+  connected: boolean;
+  status: "not_configured" | "connected" | "unauthorized" | "check_failed" | "unreachable" | "unavailable";
+  checkedAt?: string;
+};
+
+export async function getKaggleConnectionStatus(): Promise<KaggleConnectionStatus> {
+  const result = await requestFrom<KaggleConnectionStatus>(backendApiUrl, "kaggle/status");
+  if (!result) throw new Error("Kaggle connection check is not available.");
+  return result;
+}
