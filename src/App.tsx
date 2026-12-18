@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { createStory, deleteStory as deleteCloudStory, generateScript, getStories, updateStory, getConnectedAccounts, startSocialConnection } from "./storyApi";
+import { createStory, deleteStory as deleteCloudStory, generateScript, getStories, updateStory, getConnectedAccounts, startSocialConnection, getKaggleConnectionStatus } from "./storyApi";
 import { Activity, BookOpen, Clapperboard, Film, Headphones, Lightbulb, Plus, Search, Settings, Youtube, Languages, X, Pencil, Trash2, Save, FilePenLine } from "lucide-react";
 
 type Story = { id: string | number; title: string; language: string; status: string; date: string; script: string; updatedAt: number };
@@ -129,6 +129,9 @@ export default function App() {
   const [connectionsError,setConnectionsError] = useState("");
   const [connectingPlatform,setConnectingPlatform] = useState("");
   const [connectionMessage,setConnectionMessage] = useState("");
+  const [kaggleStatus,setKaggleStatus] = useState<{configured:boolean;connected:boolean;status:string;checkedAt?:string}|null>(null);
+  const [kaggleLoading,setKaggleLoading] = useState(false);
+  const [kaggleError,setKaggleError] = useState("");
   const t = labels[lang];
   useEffect(() => {
     if (active !== "settings") return;
@@ -139,6 +142,12 @@ export default function App() {
       .then(accounts => { if (mounted) setConnectedAccounts(accounts); })
       .catch(error => { if (mounted) setConnectionsError(error instanceof Error ? error.message : "Unable to load connected accounts."); })
       .finally(() => { if (mounted) setConnectionsLoading(false); });
+    setKaggleLoading(true);
+    setKaggleError("");
+    getKaggleConnectionStatus()
+      .then(status => { if (mounted) setKaggleStatus(status); })
+      .catch(error => { if (mounted) setKaggleError(error instanceof Error ? error.message : "Unable to check Kaggle connection."); })
+      .finally(() => { if (mounted) setKaggleLoading(false); });
     return () => { mounted = false; };
   }, [active]);
   useEffect(() => {
@@ -389,6 +398,13 @@ export default function App() {
         </> : active==="settings" ? <>
           <div className="page-head"><div><div className="eyebrow">SECURE SOCIAL CONNECTIONS</div><h1>Connected Accounts</h1><p className="page-subtitle">Manage multiple channels and social profiles from one private workspace.</p></div></div>
           <div className="preview"><span>ACCOUNT SECURITY</span> Public registration is disabled. Social account tokens will be stored server-side only; passwords and access tokens are never requested in this screen.</div>
+          <div className="panel" style={{marginBottom:18}}>
+            <div className="panel-head"><div><h2>Kaggle GPU Engine</h2><p>Secure connection for free notebook-based AI experiments.</p></div><span className={kaggleStatus?.connected?"planned":"idea-category"}>{kaggleStatus?.connected?"CONNECTED":kaggleStatus?.configured?"CHECK NEEDED":"NOT CONFIGURED"}</span></div>
+            <p>{kaggleLoading?"Checking Kaggle API authentication…":kaggleStatus?.connected?"Kaggle API authentication succeeded. GPU availability still needs to be checked inside a Kaggle notebook.":kaggleStatus?.status==="not_configured"?"Add KAGGLE_API_TOKEN to the backend service environment.":kaggleError||"Kaggle API authentication could not be confirmed. Check the token and retry."}</p>
+            <div className="studio-actions"><button className="secondary" onClick={()=>{setKaggleLoading(true);setKaggleError("");getKaggleConnectionStatus().then(setKaggleStatus).catch(error=>setKaggleError(error instanceof Error?error.message:"Unable to check Kaggle connection.")).finally(()=>setKaggleLoading(false));}} disabled={kaggleLoading}>{kaggleLoading?"Checking…":"Check Kaggle connection"}</button><a className="secondary" href="https://www.kaggle.com/code" target="_blank" rel="noreferrer">Open Kaggle Notebooks</a></div>
+            <small className="modal-note">The API token is kept on the backend. This check does not start a GPU session or spend credits. Kaggle free GPU sessions are time-limited and availability is not guaranteed.</small>
+          </div>
+
           {connectionsError && <div className="writer-error">{connectionsError}</div>}
           {connectionMessage && <div className="writer-error" role="alert">{connectionMessage}</div>}
           {connectionsLoading ? <div className="empty">Checking your connected accounts…</div> : <div className="idea-grid social-grid">

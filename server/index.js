@@ -229,6 +229,55 @@ async function handleTikTokCallback(code, state) {
   await saveConnectedAccount(owner.workspace_id,"tiktok",profile.open_id,profile.display_name || "TikTok account",null,{access_token:tokens.access_token,refresh_token:tokens.refresh_token || null,open_id:profile.open_id,scope:tokens.scope || "user.info.basic"},tokens.expires_in,{avatar_url:profile.avatar_url || null});
 }
 
+
+async function kaggleMcpPost(payload, sessionId = "") {
+  const headers = {
+    "Content-Type": "application/json",
+    "Accept": "application/json, text/event-stream",
+    "Authorization": "Bearer " + process.env.KAGGLE_API_TOKEN
+  };
+  if (sessionId) headers["MCP-Session-Id"] = sessionId;
+  const response = await fetch("https://www.kaggle.com/mcp", {
+    method: "POST",
+    headers,
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(15000)
+  });
+  const raw = await response.text();
+  let parsed = null;
+  if (raw) {
+    const eventData = raw.split("\n").filter(line => line.startsWith("data:")).map(line => line.slice(5).trim()).filter(Boolean);
+    const candidates = eventData.length ? eventData : [raw];
+    for (const candidate of candidates) {
+      try { parsed = JSON.parse(candidate); } catch { /* Ignore non-JSON SSE frames. */ }
+    }
+  }
+  return { response, parsed };
+}
+
+async function checkKaggleConnection() {
+  if (!process.env.KAGGLE_API_TOKEN) return { configured: false, connected: false, status: "not_configured" };
+  try {
+    const check = await kaggleMcpPost({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: {
+        name: "search_notebooks",
+        arguments: { request: { group: "PROFILE", pageSize: 1 } }
+      }
+    });
+    const result = check.parsed?.result;
+    if (!check.response.ok || check.parsed?.error || result?.isError) {
+      const statusCode = check.response.status;
+      return { configured: true, connected: false, status: statusCode === 401 || statusCode === 403 ? "unauthorized" : "check_failed" };
+    }
+    return { configured: true, connected: true, status: "connected", checkedAt: new Date().toISOString() };
+  } catch {
+    return { configured: true, connected: false, status: "unreachable" };
+  }
+}
+
 async function handler(req, res) {
   cors(req, res);
   if (req.method === "OPTIONS") { res.writeHead(204); return res.end(); }
@@ -259,6 +308,10 @@ async function handler(req, res) {
   try { userId = await userFromRequest(req); }
   catch { return send(res, 401, { error: "Unauthorized. Please sign in again." }); }
   if (!userId) return send(res, 401, { error: "Unauthorized. Please sign in again." });
+  if (req.method === "GET" && url.pathname === "/kaggle/status") {
+    const status = await checkKaggleConnection();
+    return send(res, status.status === "connected" || status.status === "not_configured" ? 200 : 503, status);
+  }
   try {
     if (req.method === "POST" && url.pathname === "/generate") {
       const body = await readBody(req);
