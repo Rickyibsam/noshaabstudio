@@ -1,0 +1,8 @@
+# Kaggle notebook runtime dependencies for the Wan 1.3B prototype
+diffusers>=0.32.2
+transformers>=4.46.0
+accelerate
+sentencepiece
+ftfy
+imageio[ffmpeg]
+imageio-ffmpeg
