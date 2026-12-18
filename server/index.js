@@ -415,8 +415,21 @@ main{width:min(100%,680px);border:1px solid #665333;border-radius:22px;padding:3
             [progressMatch[1],status,progress,errorMessage]
           );
           if(updated.rowCount) {
-            const storyStatus=status==="completed"?"ready":status==="failed"?"draft":"producing";
-            await client.query("UPDATE public.stories SET status=$2,updated_at=now() WHERE id=$1",[updated.rows[0].story_id,storyStatus]);
+            const storyId=updated.rows[0].story_id;
+            let storyStatus="producing";
+            if(status!=="running") {
+              const state=await client.query(
+                `SELECT
+                  CASE
+                    WHEN EXISTS (SELECT 1 FROM public.production_jobs WHERE story_id=$1 AND status IN ('queued','running')) THEN 'producing'
+                    WHEN EXISTS (SELECT 1 FROM public.production_jobs WHERE story_id=$1 AND status IN ('failed','cancelled')) THEN 'draft'
+                    ELSE 'ready'
+                  END AS story_status`,
+                [storyId]
+              );
+              storyStatus=state.rows[0].story_status;
+            }
+            await client.query("UPDATE public.stories SET status=$2,updated_at=now() WHERE id=$1",[storyId,storyStatus]);
           }
           await client.query("COMMIT");
           return updated.rowCount?send(res,200,{job:updated.rows[0]}):send(res,404,{error:"Running job not found."});
