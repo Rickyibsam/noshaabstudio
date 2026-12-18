@@ -11,6 +11,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 import requests
@@ -146,9 +147,25 @@ class StudioWorker:
         work_dir.mkdir(parents=True, exist_ok=True)
         prompts = self.scene_prompts(job)
         self.progress(job["id"], "running", 5)
-        pipe = WanPipeline.from_pretrained(
-            "Wan-AI/Wan2.1-T2V-1.3B-Diffusers", torch_dtype=torch.float16
-        )
+        # Model weights can take several minutes to load on a free Kaggle session.
+        # Keep the job lease alive without changing its visible progress.
+        heartbeat_stop = threading.Event()
+        def keep_model_load_alive() -> None:
+            while not heartbeat_stop.wait(60):
+                try:
+                    self.progress(job["id"], "running", 5)
+                    print("Wan 2.1 is still loading; production job remains active.")
+                except Exception as heartbeat_error:
+                    print("Progress heartbeat warning:", heartbeat_error)
+        heartbeat = threading.Thread(target=keep_model_load_alive, daemon=True)
+        heartbeat.start()
+        try:
+            pipe = WanPipeline.from_pretrained(
+                "Wan-AI/Wan2.1-T2V-1.3B-Diffusers", torch_dtype=torch.float16
+            )
+        finally:
+            heartbeat_stop.set()
+            heartbeat.join(timeout=3)
         if hasattr(pipe, "enable_model_cpu_offload"):
             pipe.enable_model_cpu_offload()
         else:
