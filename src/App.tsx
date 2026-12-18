@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { createStory, deleteStory as deleteCloudStory, generateScript, getStories, updateStory, getConnectedAccounts, startSocialConnection, getKaggleConnectionStatus } from "./storyApi";
+import { createStory, deleteStory as deleteCloudStory, generateScript, getStories, updateStory, getConnectedAccounts, startSocialConnection, getKaggleConnectionStatus, getProductionJobs, createProductionJob, cancelProductionJob, type ProductionJob } from "./storyApi";
 import { Activity, BookOpen, Clapperboard, Film, Headphones, Lightbulb, Plus, Search, Settings, Youtube, Languages, X, Pencil, Trash2, Save, FilePenLine } from "lucide-react";
 
 type Story = { id: string | number; title: string; language: string; status: string; date: string; script: string; updatedAt: number };
@@ -119,6 +119,10 @@ export default function App() {
   const [voiceStatus,setVoiceStatus] = useState("Ready for a browser voice preview");
   const [availableVoices,setAvailableVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [videoStoryId,setVideoStoryId] = useState("");
+  const [productionJobs,setProductionJobs] = useState<ProductionJob[]>([]);
+  const [jobsLoading,setJobsLoading] = useState(false);
+  const [jobError,setJobError] = useState("");
+  const [queueingType,setQueueingType] = useState("");
   const [videoRendering,setVideoRendering] = useState(false);
   const [videoProgress,setVideoProgress] = useState(0);
   const [videoError,setVideoError] = useState("");
@@ -280,6 +284,33 @@ export default function App() {
     void sync();
     return () => { active = false; };
   }, []);
+  useEffect(() => {
+    if (active !== "videos") return;
+    let mounted = true;
+    setJobsLoading(true); setJobError("");
+    getProductionJobs().then(jobs=>{if(mounted)setProductionJobs(jobs);})
+      .catch(error=>{if(mounted)setJobError(error instanceof Error?error.message:"Unable to load production queue.");})
+      .finally(()=>{if(mounted)setJobsLoading(false);});
+    return ()=>{mounted=false;};
+  },[active]);
+  const refreshProductionJobs = async () => {
+    setJobsLoading(true);setJobError("");
+    try { setProductionJobs(await getProductionJobs()); }
+    catch(error){setJobError(error instanceof Error?error.message:"Unable to refresh production queue.");}
+    finally{setJobsLoading(false);}
+  };
+  const queueProductionJob = async (type:ProductionJob["job_type"]) => {
+    if(!selectedVideoStory || typeof selectedVideoStory.id!=="string") {setJobError("Save this story to the cloud library before adding it to the production queue.");return;}
+    setQueueingType(type);setJobError("");
+    try { await createProductionJob(selectedVideoStory.id,type); await refreshProductionJobs(); }
+    catch(error){setJobError(error instanceof Error?error.message:"Unable to queue production job.");}
+    finally{setQueueingType("");}
+  };
+  const cancelQueuedJob = async (id:string) => {
+    setJobError("");
+    try {await cancelProductionJob(id);await refreshProductionJobs();}
+    catch(error){setJobError(error instanceof Error?error.message:"Unable to cancel this job.");}
+  };
   const connectSocialAccount = async (provider:"youtube"|"facebook"|"instagram"|"bilibili"|"tiktok") => {
     setConnectingPlatform(provider);
     setConnectionMessage("");
@@ -390,6 +421,20 @@ export default function App() {
         </> : active==="videos" ? <>
           <div className="page-head"><div><div className="eyebrow">FREE BROWSER VIDEO PRODUCTION</div><h1>Video Studio</h1><p className="page-subtitle">Turn a saved script into a cinematic animated story video directly in your browser. No paid video API or GPU required.</p></div></div>
           <section className="panel"><div className="panel-head"><div><h2>Choose a story</h2><p>Build a video from your saved Story Library script.</p></div></div><select className="field" value={videoStoryId || (stories[0]?String(stories[0].id):"")} onChange={e=>{setVideoStoryId(e.target.value);setRenderedVideoUrl("");setThumbnailUrl("");setVideoProgress(0);}}><option value="">Select a story…</option>{stories.map(s=><option key={s.id} value={String(s.id)}>{s.title}</option>)}</select>{selectedVideoStory ? <><div className="story-production-head"><div><b>{selectedVideoStory.title}</b><small>{selectedVideoStory.language} · {selectedVideoStory.script.trim().split(/\s+/).filter(Boolean).length} words · {videoScenes.length||1} detected scenes</small></div><div className="studio-actions"><button className="secondary" onClick={exportCaptions} disabled={!selectedVideoStory.script.trim()}>Export subtitles (.srt)</button><button className="primary" onClick={renderBrowserVideo} disabled={videoRendering||!selectedVideoStory.script.trim()}>{videoRendering?"Rendering "+videoProgress+"%":"Create free video"}</button></div></div>
+            <div className="panel" style={{marginTop:16}}>
+              <div className="panel-head"><div><h2>Production queue</h2><p>Add durable production tasks for this saved story. Jobs are workspace-private and remain queued until a compatible free worker processes them.</p></div><button className="secondary" onClick={refreshProductionJobs} disabled={jobsLoading}>{jobsLoading?"Refreshing…":"Refresh queue"}</button></div>
+              <div className="studio-actions" style={{flexWrap:"wrap"}}>
+                {(["visuals","voice","long_video","shorts","thumbnail"] as const).map(type=><button key={type} className="secondary" onClick={()=>queueProductionJob(type)} disabled={!!queueingType||!selectedVideoStory.script.trim()}>{queueingType===type?"Adding…":"Queue "+({visuals:"visuals",voice:"voice",long_video:"long video",shorts:"shorts",thumbnail:"thumbnail"}[type])}</button>)}
+              </div>
+              {jobError&&<div className="writer-error" role="alert">{jobError}</div>}
+              <div className="story-list" style={{marginTop:14}}>
+                {productionJobs.length===0?<div className="empty" style={{margin:0,padding:24}}><b>{jobsLoading?"Loading production jobs…":"No production jobs queued yet."}</b><small>Choose a task above to add it to the secure queue.</small></div>:productionJobs.map(job=><div className="story-row" key={job.id}>
+                  <div className="story-info"><b>{job.job_type.replace("_"," ").toUpperCase()} · {job.story_title||"Story"}</b><small>{job.status.toUpperCase()} · {job.progress}% · {new Date(job.created_at).toLocaleString()}</small>{job.error_message&&<small style={{color:"#e49a9a"}}>{job.error_message}</small>}</div>
+                  <span className="planned">{job.status}</span>
+                  {job.status==="queued"&&<button className="story-action danger" title="Cancel queued job" onClick={()=>cancelQueuedJob(job.id)}><X size={15}/></button>}
+                </div>)}
+              </div>
+            </div>
             <div className="storyboard">{(videoScenes.length?videoScenes:[selectedVideoStory.script]).map((scene,i)=><article className="scene-card" key={i}><span>SCENE {String(i+1).padStart(2,"0")}</span><p>{scene.slice(0,700)}{scene.length>700?"…":""}</p><small>Animated title and scene card · subtitles can be exported separately</small></article>)}</div>
             {videoRendering&&<div className="preview"><span>VIDEO RENDERING · {videoProgress}%</span><div style={{height:7,background:"#343943",borderRadius:8,overflow:"hidden",marginTop:9}}><div style={{height:"100%",width:videoProgress+"%",background:"#c5a059",transition:"width .2s"}}/></div></div>}
             {videoError&&<div className="writer-error" role="alert">{videoError}</div>}
