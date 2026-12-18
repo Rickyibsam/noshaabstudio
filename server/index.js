@@ -36,6 +36,16 @@ async function readBody(req) {
   }
   return raw ? JSON.parse(raw) : {};
 }
+async function readRawBody(req, maxBytes = 100 * 1024 * 1024) {
+  const chunks = [];
+  let total = 0;
+  for await (const chunk of req) {
+    total += chunk.length;
+    if (total > maxBytes) throw new Error("Media file exceeds the 100 MB upload limit.");
+    chunks.push(Buffer.from(chunk));
+  }
+  return Buffer.concat(chunks, total);
+}
 function workerAuthorized(req) {
   const configured = process.env.PRODUCTION_WORKER_TOKEN || "";
   const supplied = String(req.headers.authorization || "").replace(/^Bearer\\s+/i, "");
@@ -345,6 +355,7 @@ main{width:min(100%,680px);border:1px solid #665333;border-radius:22px;padding:3
         const client = await pool.connect();
         try {
           await client.query("BEGIN");
+          await client.query("UPDATE public.production_jobs SET status='queued',progress=0,error_message='Worker lease expired; returned to queue.',updated_at=now() WHERE status='running' AND updated_at < now()-interval '4 hours'");
           const claimed = await client.query(
             `WITH next_job AS (
               SELECT j.id FROM public.production_jobs j
