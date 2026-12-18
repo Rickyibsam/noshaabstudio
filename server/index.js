@@ -48,7 +48,7 @@ async function readRawBody(req, maxBytes = 100 * 1024 * 1024) {
 }
 function workerAuthorized(req) {
   const configured = process.env.PRODUCTION_WORKER_TOKEN || "";
-  const supplied = String(req.headers.authorization || "").replace(/^Bearer\\s+/i, "");
+  const supplied = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "");
   if (!configured || !supplied) return false;
   const expected = Buffer.from(configured, "utf8");
   const actual = Buffer.from(supplied, "utf8");
