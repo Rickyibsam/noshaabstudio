@@ -139,3 +139,5 @@ footer{border-color:#292f39;color:#737d89}
 
 .social-connect { width:100%; justify-content:center; margin-top:2px; }
 .social-connect:disabled { opacity:.58; cursor:not-allowed; }
+
+.brand{gap:12px}.brand-logo{width:46px;height:46px;object-fit:contain;flex:0 0 auto;filter:drop-shadow(0 4px 12px #c5a05935)}.brand-icon{display:none}
