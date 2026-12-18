@@ -91,7 +91,7 @@ class StudioWorker:
         script = self.script_text(job)
         title = str(job.get("title") or "Original story")[:140]
         language = str(job.get("language") or "en")
-        headings = list(re.finditer(r"(?im)^\\s*SCENE\\s+\\d+[^\\n]*", script))
+        headings = list(re.finditer(r"(?im)^\s*SCENE\s+\d+[^\n]*", script))
         chunks: list[str] = []
         if len(headings) >= 2:
             for index, match in enumerate(headings[:4]):
@@ -99,11 +99,11 @@ class StudioWorker:
                 block = script[match.start():end].strip()
                 chunks.append(block[:900])
         else:
-            paragraphs = [p.strip() for p in re.split(r"\\n\\s*\\n", script) if len(p.strip()) > 80]
+            paragraphs = [p.strip() for p in re.split(r"\n\s*\n", script) if len(p.strip()) > 80]
             if len(paragraphs) >= 2:
                 chunks = paragraphs[:3]
             else:
-                sentences = [s.strip() for s in re.split(r"(?<=[.!?])\\s+", script) if s.strip()]
+                sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", script) if s.strip()]
                 groups = max(1, min(3, len(sentences)))
                 chunks = [" ".join(sentences[i::groups])[:900] for i in range(groups)]
         if not chunks:
@@ -176,7 +176,7 @@ class StudioWorker:
 
             # Re-encode and join shots into one continuous MP4 for reliable playback.
             concat_file = work_dir / "concat.txt"
-            concat_file.write_text("".join(f"file '{p.as_posix()}'\\n" for p in clips), encoding="utf-8")
+            concat_file.write_text("".join(f"file '{p.as_posix()}'\n" for p in clips), encoding="utf-8")
             ffmpeg = shutil.which("ffmpeg")
             if not ffmpeg:
                 subprocess.run([sys.executable, "-m", "pip", "install", "-q", "imageio-ffmpeg"], check=True)
