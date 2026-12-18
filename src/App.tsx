@@ -224,6 +224,30 @@ export default function App() {
       draw(scenes[0],0,0);
       canvas.toBlob(blob=>{if(blob){if(thumbnailUrl)URL.revokeObjectURL(thumbnailUrl);setThumbnailUrl(URL.createObjectURL(blob));}},"image/png");
       const stream=canvas.captureStream(30);
+      // Create an original, royalty-free synthesized background music bed.
+      const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
+      const audioContext = new AudioContextClass();
+      await audioContext.resume();
+      const musicDestination = audioContext.createMediaStreamDestination();
+      const musicGain = audioContext.createGain();
+      musicGain.gain.value = 0.035;
+      musicGain.connect(musicDestination);
+      const chordSets:Record<string,number[]> = {
+        "Playful Kids":[261.63,329.63,392.00],
+        "Gentle Lullaby":[220.00,261.63,329.63],
+        "Adventure":[196.00,246.94,293.66],
+        "Calm Piano":[174.61,220.00,261.63]
+      };
+      const musicOscillators = (chordSets[musicMood] || chordSets["Playful Kids"]).map((frequency:number,index:number)=>{
+        const oscillator=audioContext.createOscillator();
+        const voiceGain=audioContext.createGain();
+        oscillator.type=index===0?"sine":"triangle";
+        oscillator.frequency.value=frequency;
+        voiceGain.gain.value=index===0?0.55:0.22;
+        oscillator.connect(voiceGain);voiceGain.connect(musicGain);oscillator.start();
+        return oscillator;
+      });
+      for(const track of musicDestination.stream.getAudioTracks()) stream.addTrack(track);
       const mimeType=MediaRecorder.isTypeSupported("video/webm;codecs=vp9")?"video/webm;codecs=vp9":"video/webm";
       const recorder=new MediaRecorder(stream,{mimeType,videoBitsPerSecond:5000000});
       const chunks:BlobPart[]=[];
@@ -244,6 +268,8 @@ export default function App() {
       recorder.stop();
       await completed;
       stream.getTracks().forEach(track=>track.stop());
+      musicOscillators.forEach(oscillator=>{try{oscillator.stop();}catch{}});
+      await audioContext.close();
       setVideoProgress(100);
     } catch(error) {
       setVideoError(error instanceof Error?error.message:"Video export failed.");
