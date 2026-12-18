@@ -85,40 +85,52 @@ async function workspaceForUser(userId) {
 }
 
 async function generateScript(body) {
-  const base = process.env.NEON_AI_GATEWAY_BASE_URL;
-  const key = process.env.NEON_AI_GATEWAY_TOKEN;
-  if (!base || !key) throw new Error("AI Gateway credentials are not configured.");
-  const modelsResponse = await fetch((base.endsWith("/") ? base.slice(0,-1) : base) + "/v1/models", { headers: { Authorization: "Bearer " + key } });
-  const catalog = await modelsResponse.json().catch(() => ({}));
-  if (!modelsResponse.ok) throw new Error("Could not load the AI model catalogue.");
-  const models = Array.isArray(catalog.data) ? catalog.data : [];
-  const enabled = models.filter(m => m.enabled !== false && !m.unavailable_reason);
-  if (!enabled.length) throw new Error("AI Gateway has no enabled models. Add prepaid AI credits in Neon Billing.");
-  const model = enabled.find(m => /gpt-5-mini|claude-haiku|gemini.*flash/i.test(m.id || m.name || "")) || enabled[0];
+  // OVHcloud AI Endpoints supports anonymous OpenAI-compatible inference.
+  // Anonymous traffic is rate-limited; no API key, paid account, or billing
+  // credential is used by this default provider.
+  const endpoint = "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions";
+  const model = "Qwen3.5-397B-A17B";
   const isBibleStory = String(body.genre || "").toLowerCase() === "bible story";
+  const isKidsPoem = String(body.genre || "").toLowerCase() === "kids poems";
   const format = String(body.format || "Long-form").slice(0,40);
   const language = String(body.language || "English").slice(0,40);
   const prompt = [
-    isBibleStory ? "Create a reverent, Scripture-faithful Protestant Bible story adaptation for a Christian audience. Do not invent or embellish biblical facts." : "Write an original, production-ready YouTube story script. Do not imitate living writers or reproduce copyrighted works.",
-    "Include a compelling opening hook, character motivations, scene headings, visual direction, natural dialogue, narration, transitions and a satisfying ending.",
+    isBibleStory ? "Create a reverent, Scripture-faithful Protestant Bible story adaptation for a Christian audience. Do not invent or embellish biblical facts." : isKidsPoem ? "Create a completely original, delightful nursery rhyme or children’s poem for ages 2–8. Use simple age-appropriate vocabulary, clear rhythm, memorable end rhymes, repetition, a catchy chorus, playful actions, positive learning and a warm safe ending. Never imitate or reuse any known copyrighted nursery rhyme, melody, lyrics or character." : "Write an original, production-ready YouTube story script. Do not imitate living writers or reproduce copyrighted works.",
+    "Return a complete, usable script with a compelling hook, character motivations, scene headings, visual direction, natural dialogue, narration, transitions and a satisfying ending.",
     "Title: " + String(body.title || "Untitled").slice(0,160),
     "Premise: " + String(body.premise || "").slice(0,6000),
     "Genre: " + String(body.genre || "Drama").slice(0,60),
     "Language: " + language + ". For English + Urdu, use fluent bilingual dialogue.",
     "Format: " + format,
+    isKidsPoem ? "KIDS POEM PRODUCTION: Include 2–4 short verses, a repeatable chorus, optional call-and-response, suggested child-friendly actions, scene-by-scene visual prompts, narration timing, and an ORIGINAL background music brief (tempo, instruments, mood, intro/outro and sound effects). Keep it gentle, safe, educational and easy to sing. Do not include scary, violent or unsafe actions." : "",
     "Target scenes: " + Math.max(3,Math.min(12,Number(body.scenes)||5)),
-    format.toLowerCase().includes("short") ? "Target 45–60 seconds with immediate hook." : "Create a substantial long-form YouTube story with a complete beginning, middle and ending.",
-    isBibleStory ? "STRICT BIBLE ACCURACY: Use only the supplied Protestant Bible book/chapter/verse passage. Preserve its sequence and meaning. Never invent events, characters, motives, dialogue, dates, places, miracles or quotations. Do not present paraphrase as a direct quotation. Clearly label any visual staging as imaginative and not stated in Scripture. Mark uncertain or absent details [NOT STATED IN SCRIPTURE]. Add the precise Scripture reference to every scene and a final verse-by-verse source checklist. Include a clear human-review warning; never claim the output is error-free or Scripture-verified." : "Use scene format: SCENE 01 — TITLE, VISUAL, NARRATION, DIALOGUE, AUDIO / TRANSITION."
-  ].join("\\n\\n");
-  const response = await fetch((base.endsWith("/") ? base.slice(0,-1) : base) + "/v1/chat/completions", {
-    method:"POST", headers:{Authorization:"Bearer "+key,"Content-Type":"application/json"},
-    body:JSON.stringify({model:model.id,messages:[{role:"system",content:isBibleStory?"You are a careful Protestant Bible story adaptation assistant. Biblical accuracy is more important than drama. Do not add anything unsupported by the cited passage.":"You are an expert original YouTube story writer."},{role:"user",content:prompt}],max_tokens:format.toLowerCase().includes("short")?1800:6500,temperature:isBibleStory?0.2:0.75})
+    format.toLowerCase().includes("short") ? "Target 45–60 seconds with an immediate hook." : "Create a substantial long-form YouTube story with a complete beginning, middle and ending.",
+    isBibleStory ? "STRICT BIBLE ACCURACY: Use only the supplied Protestant Bible book/chapter/verse passage. Preserve its sequence and meaning. Never invent events, characters, motives, dialogue, dates, places, miracles or quotations. Do not present paraphrase as a direct quotation. Clearly label imaginative visual staging. Mark uncertain or absent details [NOT STATED IN SCRIPTURE]. Add precise Scripture references and a final source checklist. Include a human-review warning." : "Use scene format: SCENE 01 — TITLE, VISUAL, NARRATION, DIALOGUE, AUDIO / TRANSITION."
+  ].join("\n\n");
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Accept": "application/json" },
+    body: JSON.stringify({
+      model,
+      messages: [
+        { role: "system", content: isBibleStory
+          ? "You are a careful Protestant Bible story adaptation assistant. Biblical accuracy is more important than drama. Do not add anything unsupported by the cited passage."
+          : "You are an expert original YouTube story writer and production script editor." },
+        { role: "user", content: prompt }
+      ],
+      max_tokens: format.toLowerCase().includes("short") ? 1800 : 6500,
+      temperature: isBibleStory ? 0.2 : 0.75
+    }),
+    signal: AbortSignal.timeout(120000)
   });
   const result = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(result?.error?.message || result?.message || "AI generation failed.");
+  if (!response.ok) {
+    if (response.status === 429) throw new Error("Free AI service is busy (rate limit). Please wait about one minute and try again.");
+    throw new Error(result?.error?.message || result?.message || `Free AI script generation failed (${response.status}).`);
+  }
   const script = result?.choices?.[0]?.message?.content;
-  if (typeof script !== "string" || !script.trim()) throw new Error("AI returned an empty script.");
-  return {script:script.trim(),model:model.id};
+  if (typeof script !== "string" || !script.trim()) throw new Error("Free AI service returned an empty script.");
+  return { script: script.trim(), model: model + " (OVHcloud free anonymous endpoint)" };
 }
 
 function languageCode(value) {
@@ -133,7 +145,6 @@ function mapStory(row) {
 
 const API_ORIGIN = process.env.PUBLIC_API_URL || "https://noshaabstudio-api.onrender.com";
 const FRONTEND_ORIGIN = "https://noshaabstudio.onrender.com";
-const AI_FUNCTION_URL = "https://br-sparkling-voice-befmzfax-storysafer.compute.c-9.us-east-2.aws.neon.tech/generate";
 const TOKEN_KEY = process.env.TOKEN_ENCRYPTION_KEY || "";
 
 function encryptCredentials(value) {
@@ -455,21 +466,11 @@ main{width:min(100%,680px);border:1px solid #665333;border-radius:22px;padding:3
       const body = await readBody(req);
       if (!String(body.premise || "").trim()) return send(res, 400, { error: "Please enter a story premise." });
       try {
-        const upstream = await fetch(AI_FUNCTION_URL, {
-          method: "POST",
-          headers: { Authorization: req.headers.authorization || "", "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-          signal: AbortSignal.timeout(120000)
-        });
-        const content = await upstream.text();
-        res.writeHead(upstream.status, {
-          "Content-Type": upstream.headers.get("content-type") || "application/json; charset=utf-8",
-          "Cache-Control": "no-store"
-        });
-        return res.end(content);
+        const generated = await generateScript(body);
+        return send(res, 200, generated);
       } catch (error) {
-        console.error("AI function proxy failed:", error instanceof Error ? error.message : "unknown");
-        return send(res, 502, { error: "AI generation service is temporarily unreachable. Please try again." });
+        const message = error instanceof Error ? error.message : "Free AI generation failed.";
+        return send(res, 503, { error: message });
       }
     }
     const workspace = await workspaceForUser(userId);

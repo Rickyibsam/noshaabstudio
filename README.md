@@ -41,6 +41,10 @@ Never put database connection strings, server secrets, or private API keys in `V
 - Curated Story Ideas and a template-based Script Writer.
 - Story Library with local browser draft create/edit/delete/search.
 - Neon Auth sign-up and sign-in foundation.
+- Free anonymous cloud AI story-script generation through OVHcloud AI Endpoints (Qwen), with rate-limit handling; no AI API key or paid AI credits are required for this default script-generation path.
+- Dedicated original Kids Poems / nursery-rhyme writing mode with age-appropriate verses, repeating choruses, scene prompts, and original music briefs.
+- Browser video exports can include a newly synthesized, royalty-free background music bed with selectable playful, lullaby, adventure, or calm moods. This is a simple generated instrumental layer, not a full AI-composed song.
+- YouTube OAuth and production publishing still require an approved Google OAuth application; video production workers are not yet independent of the existing optional Kaggle worker.
 
 ## Next milestones
 
