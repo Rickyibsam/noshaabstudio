@@ -54,7 +54,7 @@ class StudioWorker:
     def prompt_for(job: dict) -> str:
         script = str(job.get("script") or "").strip()
         # The first screenplay paragraphs provide context; keep prompts bounded.
-        script = re.sub(r"\\s+", " ", script)[:1800]
+        script = re.sub(r"\s+", " ", script)[:1800]
         title = str(job.get("title") or "Original cinematic scene")[:140]
         language = str(job.get("language") or "en")
         return (
