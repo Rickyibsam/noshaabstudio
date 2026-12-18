@@ -101,7 +101,8 @@ async function generateScript(body) {
     "Premise: " + String(body.premise || "").slice(0,6000),
     "Genre: " + String(body.genre || "Drama").slice(0,60),
     "Language: " + language + ". For English + Urdu, use fluent bilingual dialogue.",
-    "Format: " + format,\n    isKidsPoem ? "KIDS POEM PRODUCTION: Include 2–4 short verses, a repeatable chorus, optional call-and-response, suggested child-friendly actions, scene-by-scene visual prompts, narration timing, and an ORIGINAL background music brief (tempo, instruments, mood, intro/outro and sound effects). Keep it gentle, safe, educational and easy to sing. Do not include scary, violent or unsafe actions." : "",
+    "Format: " + format,
+    isKidsPoem ? "KIDS POEM PRODUCTION: Include 2–4 short verses, a repeatable chorus, optional call-and-response, suggested child-friendly actions, scene-by-scene visual prompts, narration timing, and an ORIGINAL background music brief (tempo, instruments, mood, intro/outro and sound effects). Keep it gentle, safe, educational and easy to sing. Do not include scary, violent or unsafe actions." : "",
     "Target scenes: " + Math.max(3,Math.min(12,Number(body.scenes)||5)),
     format.toLowerCase().includes("short") ? "Target 45–60 seconds with an immediate hook." : "Create a substantial long-form YouTube story with a complete beginning, middle and ending.",
     isBibleStory ? "STRICT BIBLE ACCURACY: Use only the supplied Protestant Bible book/chapter/verse passage. Preserve its sequence and meaning. Never invent events, characters, motives, dialogue, dates, places, miracles or quotations. Do not present paraphrase as a direct quotation. Clearly label imaginative visual staging. Mark uncertain or absent details [NOT STATED IN SCRIPTURE]. Add precise Scripture references and a final source checklist. Include a human-review warning." : "Use scene format: SCENE 01 — TITLE, VISUAL, NARRATION, DIALOGUE, AUDIO / TRANSITION."
