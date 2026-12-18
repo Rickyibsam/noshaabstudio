@@ -460,6 +460,24 @@ main{width:min(100%,680px);border:1px solid #665333;border-radius:22px;padding:3
       }
     }
     const workspace = await workspaceForUser(userId);
+    if (req.method === "GET" && url.pathname === "/media") {
+      const result=await pool.query(
+        "SELECT id,story_id,job_id,file_name,mime_type,file_size,metadata,created_at FROM public.media_assets WHERE workspace_id=$1 ORDER BY created_at DESC LIMIT 200",
+        [workspace.id]
+      );
+      return send(res,200,{media:result.rows.map(row=>({...row,download_url:API_ORIGIN+"/media/"+row.id}))});
+    }
+    const mediaDownloadMatch=url.pathname.match(/^\\/media\\/([0-9a-f-]{36})$/i);
+    if(req.method==="GET" && mediaDownloadMatch) {
+      const result=await pool.query(
+        "SELECT file_name,mime_type,file_size,file_data FROM public.media_assets WHERE id=$1 AND workspace_id=$2",
+        [mediaDownloadMatch[1],workspace.id]
+      );
+      if(!result.rowCount) return send(res,404,{error:"Media asset not found."});
+      const media=result.rows[0];
+      res.writeHead(200,{"Content-Type":media.mime_type,"Content-Length":String(media.file_size),"Content-Disposition":'inline; filename="'+String(media.file_name).replace(/["\\\\\\r\\n]/g,"_")+'"',"Cache-Control":"private, no-store"});
+      return res.end(media.file_data);
+    }
     if (req.method === "GET" && url.pathname === "/production/jobs") {
       const result = await pool.query(
         "SELECT j.id,j.story_id,s.title AS story_title,j.job_type,j.status,j.progress,j.error_message,j.created_at,j.updated_at FROM public.production_jobs j JOIN public.stories s ON s.id=j.story_id WHERE s.workspace_id=$1 ORDER BY j.created_at DESC LIMIT 100",
