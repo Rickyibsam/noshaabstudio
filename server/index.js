@@ -390,10 +390,11 @@ main{width:min(100%,680px);border:1px solid #665333;border-radius:22px;padding:3
       );
       return result.rowCount ? send(res,200,{job:result.rows[0]}) : send(res,404,{error:"Production job not found."});
     }
-    if (productionJobMatch && req.method === "POST" && url.pathname.endsWith("/cancel")) {
+    const productionJobCancelMatch = url.pathname.match(/^\/production\/jobs\/([0-9a-f-]{36})\/cancel$/i);
+    if (productionJobCancelMatch && req.method === "POST") {
       const result = await pool.query(
         "UPDATE public.production_jobs j SET status='cancelled',updated_at=now() FROM public.stories s WHERE j.story_id=s.id AND j.id=$1 AND s.workspace_id=$2 AND j.status='queued' RETURNING j.id,j.story_id,j.job_type,j.status,j.progress,j.updated_at",
-        [productionJobMatch[1],workspace.id]
+        [productionJobCancelMatch[1],workspace.id]
       );
       return result.rowCount ? send(res,200,{job:result.rows[0]}) : send(res,409,{error:"Job cannot be cancelled because it is not queued or was not found."});
     }
