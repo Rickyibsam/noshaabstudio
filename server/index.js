@@ -233,7 +233,8 @@ async function handleTikTokCallback(code, state) {
 async function kaggleMcpPost(payload, sessionId = "") {
   const headers = {
     "Content-Type": "application/json",
-    "Accept": "application/json, text/event-stream"
+    "Accept": "application/json, text/event-stream",
+    "Authorization": "Bearer " + process.env.KAGGLE_API_TOKEN
   };
   if (sessionId) headers["MCP-Session-Id"] = sessionId;
   const response = await fetch("https://www.kaggle.com/mcp", {
