@@ -17,3 +17,5 @@
 .auth-submit:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 11px 26px #c5a05930}
 .auth-user-chip{background:#171c24;border-color:#343d49;box-shadow:0 8px 24px #0005}
 @media(max-width:760px){.auth-brand-panel{min-height:255px}.auth-pitch h1{font-size:34px;letter-spacing:-1.2px}.auth-workflow{flex-wrap:wrap}.auth-form-panel{background:#0d1015}}
+
+.auth-logo{width:58px;height:58px;object-fit:contain;filter:drop-shadow(0 5px 14px #c5a05935)}.auth-brand-icon{display:none}

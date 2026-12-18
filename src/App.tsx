@@ -343,7 +343,7 @@ export default function App() {
   const titleText = current ? t[current[0] as keyof typeof t] : t.dashboard;
   return <div className={lang==="ur"?"app rtl":"app"}>
     <aside className="sidebar">
-      <div className="brand"><div className="brand-icon"><Clapperboard size={21}/></div><div><b>NOSHAABSTUDIO</b><small>STORIES AUTOMATION</small></div></div>
+      <div className="brand"><img className="brand-logo" src="/noshaabstudio-logo.svg" alt="Noshaab Studio Production House"/><div><b>NOSHAAB STUDIO</b><small>PRODUCTION HOUSE</small></div></div>
       <div className="workspace">CREATOR WORKSPACE</div>
       <nav>{nav.map(([key,Icon])=><button key={key} className={active===key?"nav-item active":"nav-item"} onClick={()=>setActive(key)}><Icon size={18}/><span>{t[key]}</span></button>)}</nav>
       <div className="side-bottom"><span className="online-dot"/> Private creator workspace <small>{cloudStatus}</small></div>
