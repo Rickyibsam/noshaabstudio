@@ -58,7 +58,7 @@ export default function AuthGate() {
 
   return <main className="auth-screen">
     <section className="auth-brand-panel">
-      <div className="auth-brand"><div className="auth-brand-icon">▶</div><div><b>NOSHAABSTUDIO</b><small>STORIES AUTOMATION</small></div></div>
+      <div className="auth-brand"><img className="auth-logo" src="/noshaabstudio-logo.svg" alt="Noshaab Studio Production House"/><div><b>NOSHAAB STUDIO</b><small>PRODUCTION HOUSE</small></div></div>
       <div className="auth-pitch"><span>YOUR CREATOR WORKSPACE</span><h1>Every great story deserves to be told.</h1><p>Write, shape and produce original stories for YouTube — in English and Urdu.</p><div className="auth-workflow"><span>IDEA</span><i>→</i><span>SCRIPT</span><i>→</i><span>VOICE</span><i>→</i><span>VIDEO</span></div></div>
       <small className="auth-foot">NOSHAABSTUDIO · PRIVATE CREATOR WORKSPACE</small>
     </section>
