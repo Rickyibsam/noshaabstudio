@@ -9,6 +9,7 @@ import argparse
 import json
 import os
 import platform
+import subprocess
 import sys
 from pathlib import Path
 
@@ -18,7 +19,8 @@ MODEL_ID = "Wan-AI/Wan2.1-T2V-1.3B-Diffusers"
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Generate a short video with the open Wan 1.3B model.")
-    parser.add_argument("--prompt", default=os.getenv("NOSHAAB_PROMPT", ""), help="Video scene prompt.")
+    parser.add_argument("--prompt", default=os.getenv("NOSHAAB_PROMPT", ""), help="Single video scene prompt.")
+    parser.add_argument("--shots-json", default="", help="Optional JSON file containing an array of {title, prompt} scenes.")
     parser.add_argument("--negative-prompt", default="blurry, distorted, low quality, watermark, text, logo")
     parser.add_argument("--output", default="/kaggle/working/noshaabstudio-output.mp4")
     parser.add_argument("--frames", type=int, default=49)
@@ -34,8 +36,20 @@ def main() -> int:
     args = parse_args()
     if not os.getenv("KAGGLE_KERNEL_RUN_TYPE"):
         raise SystemExit("Run this worker inside a Kaggle Notebook runtime.")
-    if not args.prompt.strip():
-        raise SystemExit("Provide --prompt or set NOSHAAB_PROMPT.")
+    shots = []
+    if args.shots_json:
+        try:
+            shots = json.loads(Path(args.shots_json).read_text(encoding="utf-8"))
+        except Exception as exc:
+            raise SystemExit("Could not read --shots-json: " + type(exc).__name__)
+        if not isinstance(shots, list) or not 1 <= len(shots) <= 12:
+            raise SystemExit("--shots-json must contain an array of 1 to 12 scenes.")
+        if any(not isinstance(item, dict) or not isinstance(item.get("prompt"), str) or not item["prompt"].strip() for item in shots):
+            raise SystemExit("Every scene must be an object with a non-empty prompt.")
+    else:
+        if not args.prompt.strip():
+            raise SystemExit("Provide --prompt, --shots-json, or set NOSHAAB_PROMPT.")
+        shots = [{"title": "Scene 1", "prompt": args.prompt.strip()}]
     if args.frames < 9 or args.frames > 81:
         raise SystemExit("--frames must be between 9 and 81 for this prototype.")
     if args.height > 480 or args.width > 832 or args.height % 16 or args.width % 16:
@@ -72,30 +86,63 @@ def main() -> int:
     if hasattr(pipe, "enable_vae_tiling"):
         pipe.enable_vae_tiling()
 
-    print("Generating video…")
-    result = pipe(
-        prompt=args.prompt.strip(),
-        negative_prompt=args.negative_prompt,
-        height=args.height,
-        width=args.width,
-        num_frames=args.frames,
-        num_inference_steps=args.steps,
-        guidance_scale=5.0,
-        generator=generator,
-    )
-    frames = result.frames[0]
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
-    export_to_video(frames, str(output), fps=args.fps)
-    if not output.exists() or output.stat().st_size == 0:
-        raise RuntimeError("The video exporter did not create a valid output file.")
+    shot_dir = output.parent / (output.stem + "_shots")
+    shot_dir.mkdir(parents=True, exist_ok=True)
+    clip_paths = []
+    total_frames = 0
 
+    for index, shot in enumerate(shots, start=1):
+        title = str(shot.get("title") or f"Scene {index}")[:100]
+        prompt = shot["prompt"].strip()
+        print(f"Generating {index}/{len(shots)}: {title}")
+        shot_generator = torch.Generator(device="cuda").manual_seed(args.seed + index - 1)
+        result = pipe(
+            prompt=prompt,
+            negative_prompt=args.negative_prompt,
+            height=args.height,
+            width=args.width,
+            num_frames=args.frames,
+            num_inference_steps=args.steps,
+            guidance_scale=5.0,
+            generator=shot_generator,
+        )
+        frames = result.frames[0]
+        total_frames += len(frames)
+        clip_path = shot_dir / f"scene_{index:02d}.mp4"
+        export_to_video(frames, str(clip_path), fps=args.fps)
+        if not clip_path.exists() or clip_path.stat().st_size == 0:
+            raise RuntimeError(f"Video exporter failed for scene {index}.")
+        clip_paths.append(clip_path)
+        del result, frames
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+
+    if len(clip_paths) == 1:
+        clip_paths[0].replace(output)
+    else:
+        import imageio_ffmpeg
+        concat_file = shot_dir / "concat.txt"
+        concat_file.write_text(
+            "".join("file '" + str(path).replace("'", "'\\''") + "'\\n" for path in clip_paths),
+            encoding="utf-8",
+        )
+        ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+        subprocess.run([
+            ffmpeg, "-y", "-f", "concat", "-safe", "0", "-i", str(concat_file),
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(output)
+        ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+
+    if not output.exists() or output.stat().st_size == 0:
+        raise RuntimeError("The final video was not created.")
     print(json.dumps({
         "status": "video_generated",
         "output": str(output),
         "size_bytes": output.stat().st_size,
-        "duration_seconds": round(len(frames) / args.fps, 2),
-        "frames": len(frames),
+        "scene_count": len(clip_paths),
+        "duration_seconds": round(total_frames / args.fps, 2),
+        "frames": total_frames,
         "fps": args.fps,
         "model": MODEL_ID,
         "gpu": device_name,
