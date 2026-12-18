@@ -349,7 +349,7 @@ main{width:min(100%,680px);border:1px solid #665333;border-radius:22px;padding:3
             `WITH next_job AS (
               SELECT j.id FROM public.production_jobs j
               WHERE j.status='queued' AND j.job_type = ANY($1::text[])
-              ORDER BY j.created_at FOR UPDATE SKIP LOCKED LIMIT 1
+              ORDER BY j.created_at LIMIT 1 FOR UPDATE SKIP LOCKED
             )
             UPDATE public.production_jobs j
             SET status='running', progress=1, error_message=NULL, updated_at=now()
@@ -366,7 +366,7 @@ main{width:min(100%,680px);border:1px solid #665333;border-radius:22px;padding:3
         } catch(error) { await client.query("ROLLBACK"); throw error; }
         finally { client.release(); }
       }
-      const progressMatch=url.pathname.match(/^\\/internal\\/production\\/jobs\\/([0-9a-f-]{36})\\/progress$/i);
+      const progressMatch=url.pathname.match(/^\/internal\/production\/jobs\/([0-9a-f-]{36})\/progress$/i);
       if (req.method==="POST" && progressMatch) {
         const body=await readBody(req);
         const status=String(body.status||"running"), progress=Number(body.progress);
