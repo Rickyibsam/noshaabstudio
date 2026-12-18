@@ -283,6 +283,29 @@ async function handler(req, res) {
   cors(req, res);
   if (req.method === "OPTIONS") { res.writeHead(204); return res.end(); }
   const url = new URL(req.url, "http://localhost");
+  if (req.method === "GET" && url.pathname === "/") {
+    const html = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101820"><title>Noshaab Studio API</title>
+<style>
+:root{color-scheme:dark;font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;background:#0b1118;color:#f5f1e8}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at 50% 0,#273442 0,#0b1118 62%)}
+main{width:min(100%,680px);border:1px solid #665333;border-radius:22px;padding:34px;background:#111a23;box-shadow:0 24px 80px #0008}
+.brand{display:flex;align-items:center;gap:14px;margin-bottom:30px}.mark{width:54px;height:54px;border:1px solid #c5a059;border-radius:15px;display:grid;place-items:center;color:#e3c27d;font-family:Georgia,serif;font-size:25px}
+.eyebrow{color:#c5a059;letter-spacing:.18em;font-size:11px;font-weight:700}.muted{color:#aab3bd;line-height:1.65}h1{font-size:clamp(28px,6vw,42px);margin:8px 0 12px}.status{display:flex;align-items:center;gap:10px;border:1px solid #344b42;background:#14251f;padding:14px 16px;border-radius:12px;margin:26px 0}.dot{width:9px;height:9px;border-radius:50%;background:#54d69a;box-shadow:0 0 14px #54d69a}.links{display:flex;gap:12px;flex-wrap:wrap;margin-top:24px}a{color:#101820;background:#c5a059;text-decoration:none;font-weight:700;padding:12px 17px;border-radius:9px}a.secondary{background:#202d38;color:#eee;border:1px solid #43505b}footer{border-top:1px solid #2c3741;margin-top:30px;padding-top:18px;color:#87939e;font-size:12px}
+</style></head>
+<body><main><div class="brand"><div class="mark">NS</div><div><div class="eyebrow">NOSHAAB AI RESEARCH LAB</div><strong>NOSHAAB STUDIO</strong></div></div>
+<div class="eyebrow">BACKEND SERVICE</div><h1>API service is running.</h1>
+<p class="muted">This endpoint provides secure services for the Noshaab Studio application. Private API routes require a signed-in session. Opening this status page does not require signing in.</p>
+<div class="status"><span class="dot"></span><strong>Service endpoint reachable</strong></div>
+<p class="muted">For a database connectivity check, use the health endpoint. Application features are available through the Studio website after sign-in.</p>
+<div class="links"><a href="https://noshaabstudio.onrender.com/">Open Noshaab Studio</a><a class="secondary" href="/health">Check API health</a></div>
+<footer>OIKOS / NOSHAAB TECH · Secure API · Private routes remain protected</footer></main></body></html>`;
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+    return res.end(html);
+  }
   if (req.method === "GET" && url.pathname === "/health") {
     try { await pool.query("SELECT 1"); return send(res, 200, { ok: true, service: "noshaabstudio-api" }); }
     catch { return send(res, 503, { ok: false, error: "Database unavailable" }); }
