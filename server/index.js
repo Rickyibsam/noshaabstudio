@@ -258,32 +258,15 @@ async function kaggleMcpPost(payload, sessionId = "") {
 async function checkKaggleConnection() {
   if (!process.env.KAGGLE_API_TOKEN) return { configured: false, connected: false, status: "not_configured" };
   try {
-    const init = await kaggleMcpPost({
-      jsonrpc: "2.0",
-      id: 1,
-      method: "initialize",
-      params: {
-        protocolVersion: "2025-03-26",
-        capabilities: {},
-        clientInfo: { name: "noshaab-studio", version: "1.0.0" }
-      }
-    });
-    if (!init.response.ok || !init.parsed?.result) {
-      return { configured: true, connected: false, status: init.response.status === 401 || init.response.status === 403 ? "unauthorized" : "unavailable" };
-    }
-    const sessionId = init.response.headers.get("mcp-session-id") || "";
-    if (sessionId) {
-      await kaggleMcpPost({ jsonrpc: "2.0", method: "notifications/initialized" }, sessionId);
-    }
     const check = await kaggleMcpPost({
       jsonrpc: "2.0",
-      id: 2,
+      id: 1,
       method: "tools/call",
       params: {
         name: "search_notebooks",
-        arguments: { request: { group: "PROFILE", page_size: 1 } }
+        arguments: { request: { group: "PROFILE", pageSize: 1 } }
       }
-    }, sessionId);
+    });
     const result = check.parsed?.result;
     if (!check.response.ok || check.parsed?.error || result?.isError) {
       const statusCode = check.response.status;
