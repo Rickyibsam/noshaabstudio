@@ -119,7 +119,11 @@ export default function App() {
   const [voiceStatus,setVoiceStatus] = useState("Ready for a browser voice preview");
   const [availableVoices,setAvailableVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [videoStoryId,setVideoStoryId] = useState("");
-  const [productionJobs,setProductionJobs] = useState<ProductionJob[]>([]);\n  const [mediaAssets,setMediaAssets] = useState<MediaAsset[]>([]);\n  const [mediaLoading,setMediaLoading] = useState(false);\n  const [mediaError,setMediaError] = useState("");\n  const [mediaPreview,setMediaPreview] = useState<{url:string;type:string;name:string}|null>(null);
+  const [productionJobs,setProductionJobs] = useState<ProductionJob[]>([]);
+  const [mediaAssets,setMediaAssets] = useState<MediaAsset[]>([]);
+  const [mediaLoading,setMediaLoading] = useState(false);
+  const [mediaError,setMediaError] = useState("");
+  const [mediaPreview,setMediaPreview] = useState<{url:string;type:string;name:string}|null>(null);
   const [jobsLoading,setJobsLoading] = useState(false);
   const [jobError,setJobError] = useState("");
   const [queueingType,setQueueingType] = useState("");
