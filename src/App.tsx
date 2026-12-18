@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { createStory, deleteStory as deleteCloudStory, generateScript, getStories, updateStory, getConnectedAccounts, startSocialConnection, getKaggleConnectionStatus, getProductionJobs, createProductionJob, cancelProductionJob, type ProductionJob } from "./storyApi";
+import { createStory, deleteStory as deleteCloudStory, generateScript, getStories, updateStory, getConnectedAccounts, startSocialConnection, getKaggleConnectionStatus, getProductionJobs, createProductionJob, cancelProductionJob, getMediaAssets, downloadMediaAsset, type ProductionJob, type MediaAsset } from "./storyApi";
 import { Activity, BookOpen, Clapperboard, Film, Headphones, Lightbulb, Plus, Search, Settings, Youtube, Languages, X, Pencil, Trash2, Save, FilePenLine } from "lucide-react";
 
 type Story = { id: string | number; title: string; language: string; status: string; date: string; script: string; updatedAt: number };
@@ -67,12 +67,12 @@ const BIBLE_STORY_PRESETS = [
 ];
 const PROTESTANT_BIBLE_BOOKS = ["Genesis","Exodus","Leviticus","Numbers","Deuteronomy","Joshua","Judges","Ruth","1 Samuel","2 Samuel","1 Kings","2 Kings","1 Chronicles","2 Chronicles","Ezra","Nehemiah","Esther","Job","Psalms","Proverbs","Ecclesiastes","Song of Solomon","Isaiah","Jeremiah","Lamentations","Ezekiel","Daniel","Hosea","Joel","Amos","Obadiah","Jonah","Micah","Nahum","Habakkuk","Zephaniah","Haggai","Zechariah","Malachi","Matthew","Mark","Luke","John","Acts","Romans","1 Corinthians","2 Corinthians","Galatians","Ephesians","Philippians","Colossians","1 Thessalonians","2 Thessalonians","1 Timothy","2 Timothy","Titus","Philemon","Hebrews","James","1 Peter","2 Peter","1 John","2 John","3 John","Jude","Revelation"];
 const labels = {
-  en: { dashboard:"Dashboard", ideas:"Story Ideas", bible:"Holy Bible Stories", stories:"Story Library", voice:"Voice Studio", videos:"Video Studio", publisher:"Publisher", analytics:"Analytics", settings:"Settings", writer:"Script Writer", welcome:"Turn original stories into videos.", sub:"Plan, write, produce and publish English and Urdu stories from one place.", create:"New story", search:"Search stories…", pipeline:"Production pipeline", quick:"Quick actions", recent:"Recent stories", empty:"No stories yet. Create your first story.", title:"Story title", language:"Language", cancel:"Cancel", save:"Save draft", draft:"Draft", preview:"Phase 1 preview · Local browser storage" },
+  en: { dashboard:"Dashboard", ideas:"Story Ideas", bible:"Holy Bible Stories", stories:"Story Library", voice:"Voice Studio", videos:"Video Studio", publisher:"Publisher", analytics:"Analytics", media:"Media Library", settings:"Settings", writer:"Script Writer", welcome:"Turn original stories into videos.", sub:"Plan, write, produce and publish English and Urdu stories from one place.", create:"New story", search:"Search stories…", pipeline:"Production pipeline", quick:"Quick actions", recent:"Recent stories", empty:"No stories yet. Create your first story.", title:"Story title", language:"Language", cancel:"Cancel", save:"Save draft", draft:"Draft", preview:"Phase 1 preview · Local browser storage" },
   ur: { dashboard:"ڈیش بورڈ", ideas:"کہانی کے خیالات", bible:"بائبل کی کہانیاں", stories:"کہانیوں کی لائبریری", voice:"وائس اسٹوڈیو", videos:"ویڈیو اسٹوڈیو", publisher:"پبلشر", analytics:"تجزیات", settings:"ترتیبات", writer:"اسکرپٹ رائٹر", welcome:"اپنی کہانیوں کو ویڈیوز میں بدلیں۔", sub:"ایک جگہ سے اردو اور انگریزی کہانیاں لکھیں، تیار کریں اور شائع کریں۔", create:"نئی کہانی", search:"کہانیاں تلاش کریں…", pipeline:"پروڈکشن پائپ لائن", quick:"فوری اقدامات", recent:"حالیہ کہانیاں", empty:"ابھی کوئی کہانی نہیں۔ پہلی کہانی بنائیں۔", title:"کہانی کا عنوان", language:"زبان", cancel:"منسوخ", save:"ڈرافٹ محفوظ کریں", draft:"ڈرافٹ", preview:"فیز ۱ پیش نظارہ · مقامی براؤزر اسٹوریج" }
 };
 const nav = [
   ["dashboard", Activity], ["ideas", Lightbulb], ["bible", BookOpen], ["writer", FilePenLine], ["stories", BookOpen], ["voice", Headphones],
-  ["videos", Film], ["publisher", Youtube], ["analytics", Activity], ["settings", Settings]
+  ["videos", Film], ["media", Clapperboard], ["publisher", Youtube], ["analytics", Activity], ["settings", Settings]
 ] as const;
 function loadStories(): Story[] {
   try {
@@ -119,7 +119,7 @@ export default function App() {
   const [voiceStatus,setVoiceStatus] = useState("Ready for a browser voice preview");
   const [availableVoices,setAvailableVoices] = useState<SpeechSynthesisVoice[]>([]);
   const [videoStoryId,setVideoStoryId] = useState("");
-  const [productionJobs,setProductionJobs] = useState<ProductionJob[]>([]);
+  const [productionJobs,setProductionJobs] = useState<ProductionJob[]>([]);\n  const [mediaAssets,setMediaAssets] = useState<MediaAsset[]>([]);\n  const [mediaLoading,setMediaLoading] = useState(false);\n  const [mediaError,setMediaError] = useState("");\n  const [mediaPreview,setMediaPreview] = useState<{url:string;type:string;name:string}|null>(null);
   const [jobsLoading,setJobsLoading] = useState(false);
   const [jobError,setJobError] = useState("");
   const [queueingType,setQueueingType] = useState("");
@@ -293,6 +293,23 @@ export default function App() {
       .finally(()=>{if(mounted)setJobsLoading(false);});
     return ()=>{mounted=false;};
   },[active]);
+  useEffect(() => {
+    if(active!=="media") return;
+    let mounted=true;
+    setMediaLoading(true);setMediaError("");
+    getMediaAssets().then(items=>{if(mounted)setMediaAssets(items);})
+      .catch(error=>{if(mounted)setMediaError(error instanceof Error?error.message:"Unable to load media library.");})
+      .finally(()=>{if(mounted)setMediaLoading(false);});
+    return ()=>{mounted=false;};
+  },[active]);
+  const openMediaAsset = async (asset:MediaAsset) => {
+    setMediaError("");
+    try {
+      const blob=await downloadMediaAsset(asset.id);
+      const url=URL.createObjectURL(blob);
+      setMediaPreview(current=>{if(current)URL.revokeObjectURL(current.url);return {url,type:asset.mime_type,name:asset.file_name};});
+    } catch(error) {setMediaError(error instanceof Error?error.message:"Unable to open media asset.");}
+  };
   const refreshProductionJobs = async () => {
     setJobsLoading(true);setJobError("");
     try { setProductionJobs(await getProductionJobs()); }
@@ -440,6 +457,11 @@ export default function App() {
             {videoError&&<div className="writer-error" role="alert">{videoError}</div>}
             {(renderedVideoUrl||thumbnailUrl)&&<div className="panel" style={{marginTop:18}}><div className="panel-head"><div><h2>Your video is ready</h2><p>Free browser render · WebM video · PNG thumbnail</p></div></div>{renderedVideoUrl&&<video controls playsInline src={renderedVideoUrl} style={{width:"100%",maxHeight:460,background:"#090b0f",borderRadius:9}}/>}<div className="studio-actions" style={{marginTop:14}}>{renderedVideoUrl&&<button className="primary" onClick={downloadRenderedVideo}>Download video (.webm)</button>}{thumbnailUrl&&<button className="secondary" onClick={downloadThumbnail}>Download thumbnail (.png)</button>}</div></div>}
           </> : <div className="empty"><Film size={34}/><b>Create a story script first.</b><button className="secondary" onClick={()=>setActive("writer")}>Open Script Writer</button></div>}</section><div className="preview"><span>FREE RENDER ENGINE</span> Video is composed locally using the browser Canvas and MediaRecorder APIs. This first free renderer creates animated visual scenes and a downloadable WebM file; it does not yet synthesize downloadable voice audio or MP4. Browser voice preview remains available in Voice Studio.</div>
+        </> : active==="media" ? <>
+          <div className="page-head"><div><div className="eyebrow">YOUR GENERATED ASSETS</div><h1>Media Library</h1><p className="page-subtitle">Private workspace storage for videos, narration audio and thumbnails generated by your production queue.</p></div><button className="secondary" onClick={()=>{setMediaLoading(true);getMediaAssets().then(setMediaAssets).catch(error=>setMediaError(error instanceof Error?error.message:"Unable to refresh media library.")).finally(()=>setMediaLoading(false));}}>Refresh library</button></div>
+          {mediaError&&<div className="writer-error" role="alert">{mediaError}</div>}
+          {mediaPreview&&<section className="panel" style={{marginBottom:18}}><div className="panel-head"><div><h2>{mediaPreview.name}</h2><p>Private media preview</p></div><button className="story-action" onClick={()=>{URL.revokeObjectURL(mediaPreview.url);setMediaPreview(null);}}><X size={16}/></button></div>{mediaPreview.type.startsWith("video/")?<video controls playsInline src={mediaPreview.url} style={{width:"100%",maxHeight:460,background:"#090b0f",borderRadius:9}}/>:mediaPreview.type.startsWith("audio/")?<audio controls src={mediaPreview.url} style={{width:"100%"}}/>:<img src={mediaPreview.url} alt={mediaPreview.name} style={{width:"100%",maxHeight:460,objectFit:"contain",background:"#090b0f",borderRadius:9}}/>}<div className="studio-actions" style={{marginTop:12}}><a className="primary" href={mediaPreview.url} download={mediaPreview.name}>Download asset</a></div></section>}
+          <section className="panel"><div className="panel-head"><div><h2>Stored assets</h2><p>{mediaAssets.length} assets · private workspace</p></div></div>{mediaLoading?<div className="empty">Loading media library…</div>:mediaAssets.length?<div className="story-list">{mediaAssets.map(asset=><div className="story-row" key={asset.id}><Clapperboard/><div className="story-info"><b>{asset.file_name}</b><small>{asset.mime_type} · {(Number(asset.file_size)/1024/1024).toFixed(2)} MB · {new Date(asset.created_at).toLocaleString()}</small></div><button className="secondary" onClick={()=>openMediaAsset(asset)}>Preview / Download</button></div>)}</div>:<div className="empty"><Film size={34}/><b>No generated media yet.</b><small>Queue a video, voice or thumbnail job in Video Studio. Completed files will appear here.</small><button className="secondary" onClick={()=>setActive("videos")}>Open Video Studio</button></div>}</section>
         </> : active==="settings" ? <>
           <div className="page-head"><div><div className="eyebrow">SECURE SOCIAL CONNECTIONS</div><h1>Connected Accounts</h1><p className="page-subtitle">Manage multiple channels and social profiles from one private workspace.</p></div></div>
           <div className="preview"><span>ACCOUNT SECURITY</span> Public registration is disabled. Social account tokens will be stored server-side only; passwords and access tokens are never requested in this screen.</div>
