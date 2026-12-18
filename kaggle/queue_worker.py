@@ -314,7 +314,7 @@ def main() -> None:
     worker = StudioWorker(get_worker_token())
     output_dir = Path("/kaggle/working/noshaabstudio")
     output_dir.mkdir(parents=True, exist_ok=True)
-    max_jobs = max(1, min(4, int(os.getenv("NOSHAAB_MAX_JOBS", "1"))))
+    max_jobs = max(1, min(4, int(os.getenv("NOSHAAB_MAX_JOBS", "4"))))
     processed = 0
     while processed < max_jobs:
         if not worker.run_once(output_dir):
