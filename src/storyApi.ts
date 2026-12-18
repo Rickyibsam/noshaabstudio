@@ -92,3 +92,27 @@ export async function getKaggleConnectionStatus(): Promise<KaggleConnectionStatu
   if (!result) throw new Error("Kaggle connection check is not available.");
   return result;
 }
+
+export type ProductionJob = {
+  id: string;
+  story_id: string;
+  story_title?: string;
+  job_type: "voice" | "visuals" | "long_video" | "shorts" | "thumbnail" | "publish";
+  status: "queued" | "running" | "failed" | "completed" | "cancelled";
+  progress: number;
+  error_message: string | null;
+  created_at: string;
+  updated_at: string;
+};
+export async function getProductionJobs(): Promise<ProductionJob[]> {
+  const result = await requestFrom<{jobs:ProductionJob[]}>(backendApiUrl,"production/jobs");
+  return result?.jobs ?? [];
+}
+export async function createProductionJob(story_id:string,job_type:ProductionJob["job_type"]):Promise<ProductionJob>{
+  const result=await requestFrom<{job:ProductionJob}>(backendApiUrl,"production/jobs","POST",{story_id,job_type});
+  if(!result?.job) throw new Error("Could not add this production job.");
+  return result.job;
+}
+export async function cancelProductionJob(id:string):Promise<void>{
+  await requestFrom<{job:ProductionJob}>(backendApiUrl,`production/jobs/${encodeURIComponent(id)}/cancel`,"POST",{});
+}
