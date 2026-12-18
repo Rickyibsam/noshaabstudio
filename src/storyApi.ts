@@ -116,3 +116,32 @@ export async function createProductionJob(story_id:string,job_type:ProductionJob
 export async function cancelProductionJob(id:string):Promise<void>{
   await requestFrom<{job:ProductionJob}>(backendApiUrl,`production/jobs/${encodeURIComponent(id)}/cancel`,"POST",{});
 }
+
+export type MediaAsset = {
+  id: string;
+  story_id: string | null;
+  job_id: string | null;
+  file_name: string;
+  mime_type: string;
+  file_size: number;
+  metadata: Record<string, unknown>;
+  created_at: string;
+};
+export async function getMediaAssets(): Promise<MediaAsset[]> {
+  const result = await requestFrom<{media:MediaAsset[]}>(backendApiUrl, "media");
+  return result?.media ?? [];
+}
+export async function downloadMediaAsset(id: string): Promise<Blob> {
+  if (!authClient) throw new Error("Secure sign-in is required.");
+  const tokenResult: any = await authClient.token();
+  const token = tokenResult?.data?.token;
+  if (!token) throw new Error(tokenResult?.error?.message || "Your secure session token is unavailable.");
+  const response = await fetch(new URL("media/"+encodeURIComponent(id), backendApiUrl), {
+    headers: { Authorization: `Bearer ${token}` }
+  });
+  if (!response.ok) {
+    const result = await response.json().catch(() => ({}));
+    throw new Error(result?.error || `Media download failed (${response.status}).`);
+  }
+  return response.blob();
+}
