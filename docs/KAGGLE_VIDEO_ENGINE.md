@@ -30,6 +30,8 @@ This is the first **actual open-model inference prototype** for the Studio's own
 
 7. Download `/kaggle/working/noshaabstudio-output.mp4` from the notebook Output panel.
 
+The standalone worker also supports multi-scene storyboards: prepare a JSON array with 1–12 `{title, prompt}` entries (see `kaggle/sample_storyboard.json`) and run `python kaggle/wan_video_engine.py --shots-json /path/to/storyboard.json`. It generates one clip per scene and joins them into one MP4. Generation time and GPU quota grow with the number of scenes.
+
 ## Free-tier constraints
 
 - Kaggle GPU availability, session length, and weekly quota are controlled by Kaggle and can change.
