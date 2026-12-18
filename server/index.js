@@ -91,16 +91,17 @@ async function generateScript(body) {
   const endpoint = "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions";
   const model = "Qwen3.5-397B-A17B";
   const isBibleStory = String(body.genre || "").toLowerCase() === "bible story";
+  const isKidsPoem = String(body.genre || "").toLowerCase() === "kids poems";
   const format = String(body.format || "Long-form").slice(0,40);
   const language = String(body.language || "English").slice(0,40);
   const prompt = [
-    isBibleStory ? "Create a reverent, Scripture-faithful Protestant Bible story adaptation for a Christian audience. Do not invent or embellish biblical facts." : "Write an original, production-ready YouTube story script. Do not imitate living writers or reproduce copyrighted works.",
+    isBibleStory ? "Create a reverent, Scripture-faithful Protestant Bible story adaptation for a Christian audience. Do not invent or embellish biblical facts." : isKidsPoem ? "Create a completely original, delightful nursery rhyme or children’s poem for ages 2–8. Use simple age-appropriate vocabulary, clear rhythm, memorable end rhymes, repetition, a catchy chorus, playful actions, positive learning and a warm safe ending. Never imitate or reuse any known copyrighted nursery rhyme, melody, lyrics or character." : "Write an original, production-ready YouTube story script. Do not imitate living writers or reproduce copyrighted works.",
     "Return a complete, usable script with a compelling hook, character motivations, scene headings, visual direction, natural dialogue, narration, transitions and a satisfying ending.",
     "Title: " + String(body.title || "Untitled").slice(0,160),
     "Premise: " + String(body.premise || "").slice(0,6000),
     "Genre: " + String(body.genre || "Drama").slice(0,60),
     "Language: " + language + ". For English + Urdu, use fluent bilingual dialogue.",
-    "Format: " + format,
+    "Format: " + format,\n    isKidsPoem ? "KIDS POEM PRODUCTION: Include 2–4 short verses, a repeatable chorus, optional call-and-response, suggested child-friendly actions, scene-by-scene visual prompts, narration timing, and an ORIGINAL background music brief (tempo, instruments, mood, intro/outro and sound effects). Keep it gentle, safe, educational and easy to sing. Do not include scary, violent or unsafe actions." : "",
     "Target scenes: " + Math.max(3,Math.min(12,Number(body.scenes)||5)),
     format.toLowerCase().includes("short") ? "Target 45–60 seconds with an immediate hook." : "Create a substantial long-form YouTube story with a complete beginning, middle and ending.",
     isBibleStory ? "STRICT BIBLE ACCURACY: Use only the supplied Protestant Bible book/chapter/verse passage. Preserve its sequence and meaning. Never invent events, characters, motives, dialogue, dates, places, miracles or quotations. Do not present paraphrase as a direct quotation. Clearly label imaginative visual staging. Mark uncertain or absent details [NOT STATED IN SCRIPTURE]. Add precise Scripture references and a final source checklist. Include a human-review warning." : "Use scene format: SCENE 01 — TITLE, VISUAL, NARRATION, DIALOGUE, AUDIO / TRANSITION."
