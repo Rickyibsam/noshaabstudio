@@ -359,6 +359,11 @@ main{width:min(100%,680px);border:1px solid #665333;border-radius:22px;padding:3
     }
   }
   // Dedicated worker authentication: this secret is never exposed to browser clients.
+  if (url.pathname === "/internal/production/jobs/auth-check") {
+    if (req.method !== "GET") return send(res, 405, { error: "Method not allowed." });
+    if (!workerAuthorized(req)) return send(res, 401, { error: "Worker authentication failed." });
+    return send(res, 200, { authenticated: true, message: "Production worker token accepted." });
+  }
   if (url.pathname.startsWith("/internal/production/jobs")) {
     if (!workerAuthorized(req)) return send(res, 401, { error: "Worker authentication failed." });
     try {
