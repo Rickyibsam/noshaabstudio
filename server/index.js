@@ -378,7 +378,7 @@ main{width:min(100%,680px);border:1px solid #665333;border-radius:22px;padding:3
             FROM next_job n, public.stories s
             WHERE j.id=n.id AND s.id=j.story_id
             RETURNING j.id,j.story_id,j.job_type,j.status,j.progress,s.title,s.language,s.script_json`,
-            [["visuals","long_video","shorts","voice","thumbnail"]]
+            [["shorts","long_video"]]
           );
           await client.query("COMMIT");
           if (!claimed.rowCount) return send(res,200,{job:null,message:"No supported queued jobs."});
@@ -404,7 +404,7 @@ main{width:min(100%,680px);border:1px solid #665333;border-radius:22px;padding:3
           const row=job.rows[0];
           const inserted=await client.query(
             "INSERT INTO public.media_assets(workspace_id,story_id,job_id,file_name,mime_type,file_size,file_data,metadata) VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb) RETURNING id,file_name,mime_type,file_size,created_at",
-            [row.workspace_id,row.story_id,row.id,fileName,contentType,bytes.length,bytes,JSON.stringify({source:"kaggle-worker"})]
+            [row.workspace_id,row.story_id,row.id,fileName,contentType,bytes.length,bytes,JSON.stringify({source:"colab-worker"})]
           );
           await client.query("COMMIT");
           return send(res,201,{media:inserted.rows[0]});
