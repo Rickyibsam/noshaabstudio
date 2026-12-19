@@ -27,3 +27,15 @@ The Colab-first Wan 2.1 notebook is:
 ## Honest validation status
 
 The notebook structure and repository changes are prepared in GitHub. Actual Wan inference is only verified after a successful run in a live Colab GPU session; GitHub CI cannot prove that Google has allocated a GPU or that model inference completed.
+
+
+## Optional Studio API queue worker
+
+The notebook includes an optional worker cell after model loading and standalone generation. It is disabled by default. To connect it:
+
+1. Configure the same `PRODUCTION_WORKER_TOKEN` as a secret on the Render API service and in Colab Secrets. Do not commit or paste the token into notebook code.
+2. Run the install, GPU check, configuration, and model-load cells.
+3. Set `RUN_API_WORKER = True` in the optional worker cell and run that cell only when a real queued job is ready to be claimed.
+4. The worker claims one `shorts` or `long_video` job, generates one Wan clip, uploads raw MP4 bytes, and reports completion.
+
+This is an initial integration, not a complete production video pipeline: multi-scene long-form assembly, narration, music, SFX, retries/lease heartbeats, and continuous worker availability are not implemented. Do not enable it until the Render worker token is configured and an appropriate test job is queued.
