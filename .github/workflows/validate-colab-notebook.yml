@@ -1,0 +1,54 @@
+name: Validate Colab notebook
+
+on:
+  pull_request:
+    paths:
+      - "colab/noshaabstudio_wan_t2v_colab.ipynb"
+      - ".github/workflows/validate-colab-notebook.yml"
+  push:
+    branches:
+      - main
+      - fix/wan-colab-optimization
+    paths:
+      - "colab/noshaabstudio_wan_t2v_colab.ipynb"
+      - ".github/workflows/validate-colab-notebook.yml"
+
+jobs:
+  validate-notebook:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Validate notebook JSON and Python syntax
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          path = Path("colab/noshaabstudio_wan_t2v_colab.ipynb")
+          notebook = json.loads(path.read_text(encoding="utf-8"))
+          assert notebook.get("nbformat") == 4, "Expected nbformat 4"
+          cells = notebook.get("cells", [])
+          assert cells, "Notebook has no cells"
+
+          checked = 0
+          for index, cell in enumerate(cells):
+              if cell.get("cell_type") != "code":
+                  continue
+              source = "".join(cell.get("source", []))
+              # Remove standalone IPython/Colab magic and shell escape lines.
+              python_lines = [
+                  line for line in source.splitlines()
+                  if not line.lstrip().startswith(("%", "!"))
+              ]
+              code = "\n".join(python_lines)
+              if not code.strip():
+                  continue
+              compile(code, f"{path}:cell-{index}", "exec")
+              checked += 1
+
+          assert checked >= 4, f"Only {checked} code cells were syntax-checked"
+          print(f"Notebook JSON valid; Python syntax valid in {checked} code cells.")
+          PY
