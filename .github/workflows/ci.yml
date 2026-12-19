@@ -14,6 +14,7 @@ jobs:
   build:
     name: Install and build
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -31,6 +32,15 @@ jobs:
 
       - name: Build Vite application
         run: npm run build
+
+      - name: Install Playwright
+        run: npm install --no-save --package-lock=false @playwright/test
+
+      - name: Install Chromium for browser playback tests
+        run: npx playwright install --with-deps chromium
+
+      - name: Verify generated video and audio playback in Chromium
+        run: npx playwright test
 
       - name: Confirm Cloudflare output exists
         run: test -f dist/index.html
