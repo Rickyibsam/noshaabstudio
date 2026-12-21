@@ -4,7 +4,7 @@ This is the implementation target for the single NOSHAAB STUDIO web hub. It is n
 
 ## Product workflow
 
-Research and topic scoring → original script and storyboard → visual generation and narration → subtitles/music → validated video export → private media library → owner review → YouTube upload/schedule → analytics and next-video recommendations.
+Research and topic scoring → original script and storyboard → duration-based Wan scene generation → narration → Whisper-timed subtitles → optional licensed music bed → validated FFmpeg export → private media library → owner review → YouTube upload/schedule → analytics and next-video recommendations.
 
 ## Free/open-source provider strategy
 
@@ -51,3 +51,8 @@ Research and topic scoring → original script and storyboard → visual generat
 - An intentionally short visual sequence is rejected when narration is longer.
 - The final MP4 has valid video and audio streams and can be decoded.
 - Upload remains blocked until the owner approves the exact asset, channel and metadata.
+
+
+## Current worker integration status (2026-12-21)
+
+The feature branch wires the existing FFmpeg media validator into the Kaggle video-job path. For Shorts and long-video jobs it now plans distinct shots from estimated narration length, generates narration, creates timestamped Whisper SRT captions, and muxes them into a validated final MP4. A licensed music file can be supplied through `NOSHAAB_MUSIC_PATH`; without one the render intentionally exports narration and captions only. The scene count is bounded by `NOSHAAB_MAX_SCENES` (default 96), and the quality gate rejects any script whose narration outlasts the generated footage. This is an integration improvement, not proof of a live GPU render or a guaranteed multi-minute documentary on every free Kaggle session.
