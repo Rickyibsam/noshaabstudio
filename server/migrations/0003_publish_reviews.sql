@@ -15,10 +15,11 @@ CREATE TABLE IF NOT EXISTS public.publish_reviews (
   made_for_kids boolean NOT NULL DEFAULT false,
   scheduled_at timestamptz,
   status text NOT NULL DEFAULT 'pending_review'
-    CHECK (status IN ('pending_review','approved','rejected','uploading','published','failed')),
+    CHECK (status IN ('pending_review','approved','rejected','uploading','uploaded','scheduled','published','failed')),
   approved_by text,
   approved_at timestamptz,
   published_video_id text,
+  uploaded_at timestamptz,
   published_url text,
   failure_reason text,
   upload_attempts integer NOT NULL DEFAULT 0 CHECK (upload_attempts >= 0),
@@ -29,7 +30,7 @@ CREATE TABLE IF NOT EXISTS public.publish_reviews (
     (status NOT IN ('approved','uploading','published') OR (approved_by IS NOT NULL AND approved_at IS NOT NULL))
   ),
   CHECK (
-    (status <> 'published') OR (published_video_id IS NOT NULL AND published_url IS NOT NULL AND published_at IS NOT NULL)
+    (status NOT IN ('uploaded','scheduled','published') OR (published_video_id IS NOT NULL AND published_url IS NOT NULL AND uploaded_at IS NOT NULL))
   )
 );
 
