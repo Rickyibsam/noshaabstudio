@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { createStory, deleteStory as deleteCloudStory, generateScript, getStories, updateStory, getConnectedAccounts, startSocialConnection, getKaggleConnectionStatus, getProductionJobs, createProductionJob, cancelProductionJob, getMediaAssets, downloadMediaAsset, type ProductionJob, type MediaAsset } from "./storyApi";
+import { createStory, deleteStory as deleteCloudStory, generateScript, getStories, updateStory, getConnectedAccounts, startSocialConnection, getKaggleConnectionStatus, getProductionJobs, createProductionJob, cancelProductionJob, getMediaAssets, downloadMediaAsset, getPublishReviews, createPublishReview, approvePublishReview, rejectPublishReview, type ProductionJob, type MediaAsset, type PublishReview } from "./storyApi";
 import { Activity, BookOpen, Clapperboard, Film, Headphones, Lightbulb, Plus, Search, Settings, Youtube, Languages, X, Pencil, Trash2, Save, FilePenLine } from "lucide-react";
 
 type Story = { id: string | number; title: string; language: string; status: string; date: string; script: string; updatedAt: number };
@@ -144,10 +144,51 @@ export default function App() {
   const [connectionsError,setConnectionsError] = useState("");
   const [connectingPlatform,setConnectingPlatform] = useState("");
   const [connectionMessage,setConnectionMessage] = useState("");
+  const [publishReviews,setPublishReviews] = useState<PublishReview[]>([]);
+  const [publishAssetId,setPublishAssetId] = useState("");
+  const [publishIntegrationId,setPublishIntegrationId] = useState("");
+  const [publishTitle,setPublishTitle] = useState("");
+  const [publishDescription,setPublishDescription] = useState("");
+  const [publishTags,setPublishTags] = useState("");
+  const [publishPrivacy,setPublishPrivacy] = useState<"private"|"unlisted"|"public">("private");
+  const [publishMadeForKids,setPublishMadeForKids] = useState(false);
+  const [publishSchedule,setPublishSchedule] = useState("");
+  const [publishLoading,setPublishLoading] = useState(false);
+  const [publishBusyId,setPublishBusyId] = useState("");
+  const [publishError,setPublishError] = useState("");
+  const [publishMessage,setPublishMessage] = useState("");
   const [kaggleStatus,setKaggleStatus] = useState<{configured:boolean;connected:boolean;status:string;checkedAt?:string}|null>(null);
   const [kaggleLoading,setKaggleLoading] = useState(false);
   const [kaggleError,setKaggleError] = useState("");
   const t = labels[lang];
+  useEffect(() => {
+    if (active !== "publisher") return;
+    let mounted = true;
+    setPublishLoading(true);
+    setPublishError("");
+    Promise.all([getMediaAssets(),getConnectedAccounts(),getPublishReviews()])
+      .then(([assets,accounts,reviews]) => {
+        if (!mounted) return;
+        setMediaAssets(assets);
+        setConnectedAccounts(accounts);
+        setPublishReviews(reviews);
+        if (!publishAssetId && assets.length) {
+          const firstVideo = assets.find(asset => asset.mime_type.startsWith("video/"));
+          if (firstVideo) {
+            setPublishAssetId(firstVideo.id);
+            const story = stories.find(item => String(item.id) === String(firstVideo.story_id));
+            if (story) setPublishTitle(story.title);
+          }
+        }
+        if (!publishIntegrationId) {
+          const firstYouTube = accounts.find(account => account.provider === "youtube" && account.status === "connected");
+          if (firstYouTube) setPublishIntegrationId(firstYouTube.id);
+        }
+      })
+      .catch(error => { if (mounted) setPublishError(error instanceof Error ? error.message : "Unable to load publishing workspace."); })
+      .finally(() => { if (mounted) setPublishLoading(false); });
+    return () => { mounted = false; };
+  }, [active]);
   useEffect(() => {
     if (active !== "settings") return;
     let mounted = true;
@@ -375,6 +416,52 @@ export default function App() {
     try {await cancelProductionJob(id);await refreshProductionJobs();}
     catch(error){setJobError(error instanceof Error?error.message:"Unable to cancel this job.");}
   };
+  const submitPublishReview = async () => {
+    const asset = mediaAssets.find(item => item.id === publishAssetId);
+    if (!asset || !asset.story_id) { setPublishError("Choose a generated video linked to a saved story."); return; }
+    if (!publishIntegrationId) { setPublishError("Connect and select a YouTube channel first."); return; }
+    if (!publishTitle.trim()) { setPublishError("Enter a YouTube title."); return; }
+    setPublishBusyId("create"); setPublishError(""); setPublishMessage("");
+    try {
+      const scheduledAt = publishSchedule ? new Date(publishSchedule).toISOString() : null;
+      await createPublishReview({
+        story_id: asset.story_id,
+        media_asset_id: asset.id,
+        integration_id: publishIntegrationId,
+        title: publishTitle.trim(),
+        description: publishDescription,
+        tags: publishTags.split(",").map(tag=>tag.trim()).filter(Boolean),
+        privacy_status: publishPrivacy,
+        made_for_kids: publishMadeForKids,
+        scheduled_at: scheduledAt
+      });
+      setPublishMessage("Video submitted for review. It will not upload until you approve it.");
+      setPublishReviews(await getPublishReviews());
+    } catch (error) {
+      setPublishError(error instanceof Error ? error.message : "Unable to submit the video for review.");
+    } finally { setPublishBusyId(""); }
+  };
+  const approvePublishingReview = async (id:string) => {
+    setPublishBusyId(id); setPublishError(""); setPublishMessage("");
+    try {
+      const result = await approvePublishReview(id);
+      setPublishMessage(result.published_url ? "YouTube upload completed: "+result.published_url : "Publishing approval processed.");
+      setPublishReviews(await getPublishReviews());
+    } catch (error) {
+      setPublishError(error instanceof Error ? error.message : "YouTube upload failed.");
+      try { setPublishReviews(await getPublishReviews()); } catch { /* Keep the current review list visible. */ }
+    } finally { setPublishBusyId(""); }
+  };
+  const rejectPublishingReview = async (id:string) => {
+    setPublishBusyId(id); setPublishError(""); setPublishMessage("");
+    try {
+      await rejectPublishReview(id);
+      setPublishMessage("Publishing request rejected. No upload was made.");
+      setPublishReviews(await getPublishReviews());
+    } catch (error) {
+      setPublishError(error instanceof Error ? error.message : "Unable to reject this request.");
+    } finally { setPublishBusyId(""); }
+  };
   const connectSocialAccount = async (provider:"youtube"|"facebook"|"instagram"|"bilibili"|"tiktok") => {
     setConnectingPlatform(provider);
     setConnectionMessage("");
@@ -540,7 +627,46 @@ export default function App() {
             })}
           </div>}
           <div className="preview"><span>SECURE CONNECTION DESIGN</span> Each platform account will be stored separately under your private workspace. Disconnecting one account will not affect other accounts or platforms.</div>
-        </> : <div className="module"><div className="eyebrow">NOSHAABSTUDIO MODULE</div><h1>{titleText}</h1><p>{active==="publisher"?"YouTube, Facebook, Instagram, TikTok and Bilibili publishing will be enabled after their OAuth apps and permissions are configured.":active==="analytics"?"Channel analytics will appear after secure social account connection and permission approval.":"Workspace preferences and integrations will be expanded in this section."}</p><div className="preview">STORY LIBRARY · SCRIPT WRITER · BROWSER VOICE PREVIEW · STORYBOARD EXPORT AVAILABLE</div></div>}
+        </> : active==="publisher" ? <>
+          <div className="page-head"><div><div className="eyebrow">HUMAN-APPROVED DISTRIBUTION</div><h1>Publisher</h1><p className="page-subtitle">AI prepares the video and metadata. Nothing uploads until you review and approve the exact publishing request.</p></div><button className="secondary" onClick={()=>{setPublishLoading(true);Promise.all([getMediaAssets(),getConnectedAccounts(),getPublishReviews()]).then(([assets,accounts,reviews])=>{setMediaAssets(assets);setConnectedAccounts(accounts);setPublishReviews(reviews);}).catch(error=>setPublishError(error instanceof Error?error.message:"Unable to refresh publishing workspace.")).finally(()=>setPublishLoading(false));}} disabled={publishLoading}>{publishLoading?"Refreshing…":"Refresh"}</button></div>
+          <div className="preview"><span>MANDATORY REVIEW GATE</span> No upload occurs when a video is generated or submitted. Only a workspace owner can approve a request and trigger its YouTube upload.</div>
+          {publishError&&<div className="writer-error" role="alert">{publishError}</div>}
+          {publishMessage&&<div className="preview"><span>STATUS</span>{publishMessage}</div>}
+          <section className="panel">
+            <div className="panel-head"><div><h2>Prepare a YouTube publishing request</h2><p>Choose a generated video from your private Media Library.</p></div></div>
+            <label>Video asset</label>
+            <select className="field" value={publishAssetId} onChange={e=>{const id=e.target.value;setPublishAssetId(id);const asset=mediaAssets.find(item=>item.id===id);const story=stories.find(item=>String(item.id)===String(asset?.story_id));if(story)setPublishTitle(story.title);}}>
+              <option value="">Select a generated video…</option>
+              {mediaAssets.filter(asset=>asset.mime_type==="video/mp4"||asset.mime_type==="video/webm").map(asset=><option key={asset.id} value={asset.id}>{asset.file_name} · {(Number(asset.file_size)/1024/1024).toFixed(1)} MB</option>)}
+            </select>
+            <label>YouTube channel</label>
+            <select className="field" value={publishIntegrationId} onChange={e=>setPublishIntegrationId(e.target.value)}>
+              <option value="">Select connected YouTube channel…</option>
+              {connectedAccounts.filter(account=>account.provider==="youtube"&&account.status==="connected").map(account=><option key={account.id} value={account.id}>{account.channel_title||account.account_name||account.external_account_id}</option>)}
+            </select>
+            <label>Video title (max 100 characters)</label>
+            <input className="field" maxLength={100} value={publishTitle} onChange={e=>setPublishTitle(e.target.value)} placeholder="Enter your YouTube title"/>
+            <label>Description (max 5,000 characters)</label>
+            <textarea className="field" maxLength={5000} value={publishDescription} onChange={e=>setPublishDescription(e.target.value)} placeholder="Video description, credits, links and context…"/>
+            <label>Tags (comma separated)</label>
+            <input className="field" value={publishTags} onChange={e=>setPublishTags(e.target.value)} placeholder="story, animation, education"/>
+            <div className="studio-actions" style={{flexWrap:"wrap"}}>
+              <label style={{flex:1,minWidth:180}}>Visibility<select className="field" value={publishPrivacy} onChange={e=>setPublishPrivacy(e.target.value as "private"|"unlisted"|"public")}><option value="private">Private</option><option value="unlisted">Unlisted</option><option value="public">Public</option></select></label>
+              <label style={{flex:1,minWidth:220}}>Scheduled publish time (optional)<input className="field" type="datetime-local" value={publishSchedule} onChange={e=>setPublishSchedule(e.target.value)}/></label>
+            </div>
+            <label className="task"><input type="checkbox" checked={publishMadeForKids} onChange={e=>setPublishMadeForKids(e.target.checked)}/> Made for kids (set accurately for this video)</label>
+            <div className="studio-actions"><button className="primary" onClick={submitPublishReview} disabled={publishBusyId==="create"||!publishAssetId||!publishIntegrationId||!publishTitle.trim()}>{publishBusyId==="create"?"Submitting…":"Submit for review"}</button></div>
+            <small className="modal-note">A future publish time is passed to YouTube as a private scheduled upload after approval. Public publishing still requires your explicit approval.</small>
+          </section>
+          <section className="panel" style={{marginTop:18}}>
+            <div className="panel-head"><div><h2>Publishing review queue</h2><p>{publishReviews.length} requests · newest first</p></div></div>
+            {publishLoading?<div className="empty">Loading review queue…</div>:publishReviews.length?<div className="story-list">{publishReviews.map(review=><div className="story-row" key={review.id}>
+              <div className="story-info"><b>{review.title}</b><small>{review.file_name||"Video asset"} · {review.account_name||"YouTube channel"} · {review.privacy_status.toUpperCase()}{review.scheduled_at?" · Scheduled "+new Date(review.scheduled_at).toLocaleString():""}</small><small>Status: {review.status.replace("_"," ").toUpperCase()}</small>{review.failure_reason&&<small style={{color:"#e49a9a"}}>{review.failure_reason}</small>}{review.published_url&&<a href={review.published_url} target="_blank" rel="noreferrer">Open on YouTube</a>}</div>
+              {review.status==="pending_review"&&<div className="studio-actions"><button className="primary" onClick={()=>approvePublishingReview(review.id)} disabled={!!publishBusyId}>{publishBusyId===review.id?"Uploading…":"Approve & upload"}</button><button className="secondary" onClick={()=>rejectPublishingReview(review.id)} disabled={!!publishBusyId}>Reject</button></div>}
+              {review.status==="failed"&&<button className="secondary" onClick={()=>approvePublishingReview(review.id)} disabled={!!publishBusyId}>{publishBusyId===review.id?"Retrying…":"Review & retry upload"}</button>}
+            </div>)}</div>:<div className="empty"><Youtube size={32}/><b>No publishing requests yet.</b><small>Generate a video, select it above, and submit it for your review.</small></div>}
+          </section>
+        </> : <div className="module"><div className="eyebrow">NOSHAABSTUDIO MODULE</div><h1>{titleText}</h1><p>{active==="analytics"?"Channel analytics will appear after secure YouTube Analytics API access is implemented.":"Workspace preferences and integrations will be expanded in this section."}</p><div className="preview">STORY LIBRARY · SCRIPT WRITER · BROWSER VOICE PREVIEW · STORYBOARD EXPORT AVAILABLE</div></div>}
         <footer>NOSHAABSTUDIO · YOUTUBE STORIES WORKSPACE <span>v0.4.0 · STORY PRODUCTION WORKSPACE</span></footer>
       </div>
     </main>
