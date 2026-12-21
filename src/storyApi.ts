@@ -141,6 +141,7 @@ export async function generateYouTubeMetadata(input:{title:string;script:string;
 export type YouTubeAnalyticsReport = {
   columnHeaders?: Array<{name:string;columnType?:string;dataType?:string}>;
   rows?: Array<Array<string|number>>;
+  videoDetails?: Array<{id:string;title:string;thumbnail?:string|null}>;
   kind?: string;
   [key:string]: unknown;
 };
