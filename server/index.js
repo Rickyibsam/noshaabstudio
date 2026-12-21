@@ -221,10 +221,11 @@ async function uploadApprovedYouTubeReview(reviewId, workspaceId) {
       tags: Array.isArray(review.tags) ? review.tags : [],
       ...(review.category_id ? { categoryId: review.category_id } : {})
     };
+    const futureScheduled = review.scheduled_at && new Date(review.scheduled_at).getTime() > Date.now();
     const status = {
-      privacyStatus: review.scheduled_at ? "private" : review.privacy_status,
+      privacyStatus: futureScheduled ? "private" : review.privacy_status,
       selfDeclaredMadeForKids: Boolean(review.made_for_kids),
-      ...(review.scheduled_at ? { publishAt: new Date(review.scheduled_at).toISOString() } : {})
+      ...(futureScheduled ? { publishAt: new Date(review.scheduled_at).toISOString() } : {})
     };
     const init = await fetch("https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status", {
       method: "POST",
@@ -255,7 +256,7 @@ async function uploadApprovedYouTubeReview(reviewId, workspaceId) {
     }
     const videoId = String(uploadedData.id);
     const publishedUrl = "https://www.youtube.com/watch?v=" + encodeURIComponent(videoId);
-    const finalStatus = review.scheduled_at ? "scheduled" : "uploaded";
+    const finalStatus = futureScheduled ? "scheduled" : "uploaded";
     await pool.query(
       "UPDATE public.publish_reviews SET status=$5,published_video_id=$3,published_url=$4,uploaded_at=now(),updated_at=now(),failure_reason=NULL WHERE id=$1 AND workspace_id=$2 AND status='uploading'",
       [reviewId, workspaceId, videoId, publishedUrl, finalStatus]
