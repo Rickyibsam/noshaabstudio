@@ -2,8 +2,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from kaggle.media_pipeline import MediaPipelineError, assemble_narrated_video
-from kaggle.queue_worker import format_srt
+from kaggle.media_pipeline import MediaPipelineError, assemble_narrated_video, format_srt
 
 
 class MediaPipelineTests(unittest.TestCase):
