@@ -681,7 +681,7 @@ main{width:min(100%,680px);border:1px solid #665333;border-radius:22px;padding:3
       const integrationId = String(url.searchParams.get("integration_id") || "");
       const startDate = String(url.searchParams.get("start_date") || "");
       const endDate = String(url.searchParams.get("end_date") || "");
-      const validDate = value => /^\\d{4}-\\d{2}-\\d{2}$/.test(value) && Number.isFinite(new Date(value + "T00:00:00Z").getTime());
+      const validDate = value => /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(new Date(value + "T00:00:00Z").getTime());
       if (!/^[0-9a-f-]{36}$/i.test(integrationId) || !validDate(startDate) || !validDate(endDate) || startDate > endDate) return send(res,400,{error:"A valid YouTube channel and date range are required."});
       if ((new Date(endDate+"T00:00:00Z").getTime()-new Date(startDate+"T00:00:00Z").getTime()) > 366*86400000) return send(res,400,{error:"Analytics date range cannot exceed 366 days."});
       const integration = await pool.query(
