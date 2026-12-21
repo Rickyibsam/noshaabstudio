@@ -744,8 +744,9 @@ main{width:min(100%,680px);border:1px solid #665333;border-radius:22px;padding:3
       const integrationId = String(url.searchParams.get("integration_id") || "");
       const startDate = String(url.searchParams.get("start_date") || "");
       const endDate = String(url.searchParams.get("end_date") || "");
+      const reportType = String(url.searchParams.get("report_type") || "daily");
       const validDate = value => /^\d{4}-\d{2}-\d{2}$/.test(value) && Number.isFinite(new Date(value + "T00:00:00Z").getTime());
-      if (!/^[0-9a-f-]{36}$/i.test(integrationId) || !validDate(startDate) || !validDate(endDate) || startDate > endDate) return send(res,400,{error:"A valid YouTube channel and date range are required."});
+      if (!/^[0-9a-f-]{36}$/i.test(integrationId) || !validDate(startDate) || !validDate(endDate) || startDate > endDate || !["daily","videos"].includes(reportType)) return send(res,400,{error:"A valid YouTube channel, report type, and date range are required."});
       if ((new Date(endDate+"T00:00:00Z").getTime()-new Date(startDate+"T00:00:00Z").getTime()) > 366*86400000) return send(res,400,{error:"Analytics date range cannot exceed 366 days."});
       const integration = await pool.query(
         "SELECT id,external_account_id,credentials_encrypted,token_expires_at FROM public.integrations WHERE id=$1 AND workspace_id=$2 AND provider='youtube' AND status='connected'",
@@ -760,8 +761,9 @@ main{width:min(100%,680px);border:1px solid #665333;border-radius:22px;padding:3
           startDate,
           endDate,
           metrics:"views,engagedViews,estimatedMinutesWatched,averageViewDuration,averageViewPercentage,likes,comments,shares,subscribersGained,subscribersLost",
-          dimensions:"day",
-          sort:"day"
+          dimensions:reportType==="videos"?"video":"day",
+          sort:reportType==="videos"?"-views":"day",
+          ...(reportType==="videos"?{maxResults:"50"}:{})
         }).toString();
         const response = await fetch(reportUrl,{headers:{Authorization:"Bearer "+accessToken},signal:AbortSignal.timeout(30000)});
         const report = await response.json().catch(()=>({}));
