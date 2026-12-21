@@ -5,6 +5,7 @@ PRODUCTION_WORKER_TOKEN. No credentials are stored in this file.
 """
 from __future__ import annotations
 
+import base64
 import json
 import math
 import os
@@ -57,6 +58,11 @@ class StudioWorker:
             "Content-Type": mime_type,
             "X-File-Name": path.name,
         }
+        from media_pipeline import upload_metadata
+        metadata = upload_metadata(path)
+        if metadata:
+            encoded = base64.urlsafe_b64encode(json.dumps(metadata, separators=(",", ":")).encode("utf-8")).decode("ascii")
+            headers["X-Media-Metadata"] = encoded
         with path.open("rb") as media_file:
             response = requests.post(
                 f"{API_BASE}/internal/production/jobs/{job['id']}/media",
