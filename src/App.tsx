@@ -271,8 +271,13 @@ export default function App() {
       return;
     }
     setVideoRendering(true); setVideoProgress(0); setVideoError("");
+    let stream: MediaStream | null = null;
+    let audioContext: AudioContext | null = null;
+    let musicOscillators: OscillatorNode[] = [];
+    let recorder: MediaRecorder | null = null;
     try {
-      const scenes = (videoScenes.length ? videoScenes : selectedVideoStory.script.split(/(?<=[.!?؟])\s+/).map(s=>s.trim()).filter(Boolean)).slice(0,12);
+      const scenes = (videoScenes.length ? videoScenes : selectedVideoStory.script.split(/(?<=[.!?؟])\\s+/).map(s=>s.trim()).filter(Boolean)).slice(0,12);
+      if (!scenes.length) throw new Error("Add script text before rendering a video.");
       const canvas = document.createElement("canvas"); canvas.width=1280; canvas.height=720;
       const ctx = canvas.getContext("2d");
       if (!ctx) throw new Error("Could not start the video canvas.");
@@ -286,7 +291,7 @@ export default function App() {
         ctx.fillStyle="#f4eee3";ctx.font="700 46px Arial";
         const title=selectedVideoStory.title.slice(0,64);ctx.fillText(title,82,205);
         ctx.fillStyle="#d8d5cf";ctx.font="28px Arial";
-        const words=scene.replace(/\s+/g," ").trim().split(" ");let line="",y=290;
+        const words=scene.replace(/\\s+/g," ").trim().split(" ");let line="",y=290;
         for(const word of words){const test=line?line+" "+word:word;if(ctx.measureText(test).width>1050){ctx.fillText(line,82,y);line=word;y+=43;if(y>520)break;}else line=test;}
         if(line&&y<=540)ctx.fillText(line,82,y);
         ctx.fillStyle="rgba(255,255,255,.18)";ctx.fillRect(82,600,1116,5);
@@ -296,10 +301,10 @@ export default function App() {
       };
       draw(scenes[0],0,0);
       canvas.toBlob(blob=>{if(blob){if(thumbnailUrl)URL.revokeObjectURL(thumbnailUrl);setThumbnailUrl(URL.createObjectURL(blob));}},"image/png");
-      const stream=canvas.captureStream(30);
-      // Create an original, royalty-free synthesized background music bed.
+      stream=canvas.captureStream(30);
       const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
-      const audioContext = new AudioContextClass();
+      if (!AudioContextClass) throw new Error("This browser does not support Web Audio background music.");
+      audioContext = new AudioContextClass();
       await audioContext.resume();
       const musicDestination = audioContext.createMediaStreamDestination();
       const musicGain = audioContext.createGain();
@@ -311,9 +316,9 @@ export default function App() {
         "Adventure":[196.00,246.94,293.66],
         "Calm Piano":[174.61,220.00,261.63]
       };
-      const musicOscillators = (chordSets[musicMood] || chordSets["Playful Kids"]).map((frequency:number,index:number)=>{
-        const oscillator=audioContext.createOscillator();
-        const voiceGain=audioContext.createGain();
+      musicOscillators = (chordSets[musicMood] || chordSets["Playful Kids"]).map((frequency:number,index:number)=>{
+        const oscillator=audioContext!.createOscillator();
+        const voiceGain=audioContext!.createGain();
         oscillator.type=index===0?"sine":"triangle";
         oscillator.frequency.value=frequency;
         voiceGain.gain.value=index===0?0.55:0.22;
@@ -322,12 +327,13 @@ export default function App() {
       });
       for(const track of musicDestination.stream.getAudioTracks()) stream.addTrack(track);
       const mimeType=MediaRecorder.isTypeSupported("video/webm;codecs=vp9")?"video/webm;codecs=vp9":"video/webm";
-      const recorder=new MediaRecorder(stream,{mimeType,videoBitsPerSecond:5000000});
+      if (!MediaRecorder.isTypeSupported(mimeType)) throw new Error("This browser does not support a compatible WebM video encoder.");
+      recorder=new MediaRecorder(stream,{mimeType,videoBitsPerSecond:5000000});
       const chunks:BlobPart[]=[];
       const completed=new Promise<void>((resolve,reject)=>{
-        recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
-        recorder.onerror=()=>reject(new Error("Browser video recording failed."));
-        recorder.onstop=()=>{const blob=new Blob(chunks,{type:"video/webm"});if(!blob.size){reject(new Error("The browser returned an empty video."));return;}if(renderedVideoUrl)URL.revokeObjectURL(renderedVideoUrl);setRenderedVideoUrl(URL.createObjectURL(blob));resolve();};
+        recorder!.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
+        recorder!.onerror=()=>reject(new Error("Browser video recording failed."));
+        recorder!.onstop=()=>{const blob=new Blob(chunks,{type:"video/webm"});if(!blob.size){reject(new Error("The browser returned an empty video."));return;}if(renderedVideoUrl)URL.revokeObjectURL(renderedVideoUrl);setRenderedVideoUrl(URL.createObjectURL(blob));resolve();};
       });
       recorder.start(250);
       const sceneMs=3500;const total=sceneMs*scenes.length;const started=performance.now();
@@ -340,13 +346,20 @@ export default function App() {
       });
       recorder.stop();
       await completed;
-      stream.getTracks().forEach(track=>track.stop());
-      musicOscillators.forEach(oscillator=>{try{oscillator.stop();}catch{}});
-      await audioContext.close();
       setVideoProgress(100);
     } catch(error) {
       setVideoError(error instanceof Error?error.message:"Video export failed.");
-    } finally { setVideoRendering(false); }
+    } finally {
+      if (recorder && recorder.state !== "inactive") {
+        try { recorder.stop(); } catch { /* Recorder may already have stopped. */ }
+      }
+      stream?.getTracks().forEach(track=>track.stop());
+      musicOscillators.forEach(oscillator=>{try{oscillator.stop();}catch{}});
+      if (audioContext && audioContext.state !== "closed") {
+        try { await audioContext.close(); } catch { /* Release failure must not hide the render result. */ }
+      }
+      setVideoRendering(false);
+    }
   };
   const downloadThumbnail = () => {
     if(!thumbnailUrl)return;const a=document.createElement("a");a.href=thumbnailUrl;a.download=(selectedVideoStory?.title||"noshaabstudio")+"-thumbnail.png";a.click();
