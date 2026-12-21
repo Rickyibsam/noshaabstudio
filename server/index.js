@@ -255,11 +255,12 @@ async function uploadApprovedYouTubeReview(reviewId, workspaceId) {
     }
     const videoId = String(uploadedData.id);
     const publishedUrl = "https://www.youtube.com/watch?v=" + encodeURIComponent(videoId);
+    const finalStatus = review.scheduled_at ? "scheduled" : "uploaded";
     await pool.query(
-      "UPDATE public.publish_reviews SET status='published',published_video_id=$3,published_url=$4,published_at=now(),updated_at=now(),failure_reason=NULL WHERE id=$1 AND workspace_id=$2 AND status='uploading'",
-      [reviewId, workspaceId, videoId, publishedUrl]
+      "UPDATE public.publish_reviews SET status=$5,published_video_id=$3,published_url=$4,uploaded_at=now(),updated_at=now(),failure_reason=NULL WHERE id=$1 AND workspace_id=$2 AND status='uploading'",
+      [reviewId, workspaceId, videoId, publishedUrl, finalStatus]
     );
-    return { id: reviewId, status: "published", published_video_id: videoId, published_url: publishedUrl };
+    return { id: reviewId, status: finalStatus, published_video_id: videoId, published_url: publishedUrl };
   } catch (error) {
     const message = error instanceof Error ? error.message : "YouTube upload failed.";
     await pool.query(
@@ -680,7 +681,7 @@ main{width:min(100%,680px);border:1px solid #665333;border-radius:22px;padding:3
         `SELECT pr.id,pr.story_id,s.title AS story_title,pr.media_asset_id,ma.file_name,ma.mime_type,
                 pr.integration_id,i.settings->>'account_name' AS account_name,pr.platform,pr.title,pr.description,
                 pr.tags,pr.category_id,pr.privacy_status,pr.made_for_kids,pr.scheduled_at,pr.status,
-                pr.approved_at,pr.published_video_id,pr.published_url,pr.failure_reason,pr.created_at,pr.updated_at
+                pr.approved_at,pr.uploaded_at,pr.published_video_id,pr.published_url,pr.failure_reason,pr.created_at,pr.updated_at
          FROM public.publish_reviews pr
          JOIN public.stories s ON s.id=pr.story_id AND s.workspace_id=pr.workspace_id
          JOIN public.media_assets ma ON ma.id=pr.media_asset_id AND ma.workspace_id=pr.workspace_id
