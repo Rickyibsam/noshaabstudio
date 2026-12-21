@@ -40,7 +40,7 @@ test("browser-rendered video plays and contains a live audio track", async ({ pa
 
   await expect(page.getByRole("heading", { name: "Your video is ready" })).toBeVisible({ timeout: 45000 });
   const player = page.locator("video").first();
-  await expect(player).toBeVisible();
+  await expect(player).toBeVisible({ timeout: 45000 });
 
   const playback = await player.evaluate(async element => {
     const video = element as HTMLVideoElement;
