@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { createStory, deleteStory as deleteCloudStory, generateScript, getStories, updateStory, getConnectedAccounts, startSocialConnection, getKaggleConnectionStatus, getProductionJobs, createProductionJob, cancelProductionJob, getMediaAssets, downloadMediaAsset, getPublishReviews, createPublishReview, approvePublishReview, rejectPublishReview, getYouTubeAnalytics, type YouTubeAnalyticsReport, type ProductionJob, type MediaAsset, type PublishReview } from "./storyApi";
+import { createStory, deleteStory as deleteCloudStory, generateScript, getStories, updateStory, getConnectedAccounts, startSocialConnection, getKaggleConnectionStatus, getProductionJobs, createProductionJob, cancelProductionJob, getMediaAssets, downloadMediaAsset, getPublishReviews, createPublishReview, approvePublishReview, rejectPublishReview, getYouTubeAnalytics, generateYouTubeMetadata, type YouTubeAnalyticsReport, type ProductionJob, type MediaAsset, type PublishReview } from "./storyApi";
 import { Activity, BookOpen, Clapperboard, Film, Headphones, Lightbulb, Plus, Search, Settings, Youtube, Languages, X, Pencil, Trash2, Save, FilePenLine } from "lucide-react";
 
 type Story = { id: string | number; title: string; language: string; status: string; date: string; script: string; updatedAt: number };
@@ -154,6 +154,7 @@ export default function App() {
   const [publishMadeForKids,setPublishMadeForKids] = useState(false);
   const [publishSchedule,setPublishSchedule] = useState("");
   const [publishLoading,setPublishLoading] = useState(false);
+  const [publishMetadataLoading,setPublishMetadataLoading] = useState(false);
   const [publishBusyId,setPublishBusyId] = useState("");
   const [publishError,setPublishError] = useState("");
   const [publishMessage,setPublishMessage] = useState("");
@@ -443,6 +444,21 @@ export default function App() {
     try {await cancelProductionJob(id);await refreshProductionJobs();}
     catch(error){setJobError(error instanceof Error?error.message:"Unable to cancel this job.");}
   };
+  const generatePublishMetadata = async () => {
+    const asset = mediaAssets.find(item=>item.id===publishAssetId);
+    const story = stories.find(item=>String(item.id)===String(asset?.story_id));
+    if (!story?.script.trim()) { setPublishError("The selected video's saved story script is not available for AI metadata generation."); return; }
+    setPublishMetadataLoading(true); setPublishError(""); setPublishMessage("");
+    try {
+      const metadata = await generateYouTubeMetadata({title:publishTitle||story.title,script:story.script,language:story.language,format:writerFormat});
+      setPublishTitle(metadata.title);
+      setPublishDescription([metadata.description,metadata.hashtags.length?metadata.hashtags.join(" "):""].filter(Boolean).join("\n\n"));
+      setPublishTags(metadata.tags.join(", "));
+      setPublishMessage("AI metadata generated. Please review the title, description and tags before submitting.");
+    } catch(error) {
+      setPublishError(error instanceof Error?error.message:"AI metadata generation failed.");
+    } finally { setPublishMetadataLoading(false); }
+  };
   const submitPublishReview = async () => {
     const asset = mediaAssets.find(item => item.id === publishAssetId);
     if (!asset || !asset.story_id) { setPublishError("Choose a generated video linked to a saved story."); return; }
@@ -668,7 +684,7 @@ export default function App() {
           {publishMessage&&<div className="preview"><span>STATUS</span>{publishMessage}</div>}
           {mediaPreview&&<section className="panel" style={{marginBottom:18}}><div className="panel-head"><div><h2>Review video preview</h2><p>{mediaPreview.name}</p></div><button className="secondary" onClick={()=>{URL.revokeObjectURL(mediaPreview.url);setMediaPreview(null);}}>Close preview</button></div><video controls playsInline src={mediaPreview.url} style={{width:"100%",maxHeight:460,background:"#090b0f",borderRadius:9}}/></section>}
           <section className="panel">
-            <div className="panel-head"><div><h2>Prepare a YouTube publishing request</h2><p>Choose a generated video from your private Media Library.</p></div></div>
+            <div className="panel-head"><div><h2>Prepare a YouTube publishing request</h2><p>Choose a generated video from your private Media Library.</p></div><button className="secondary" onClick={generatePublishMetadata} disabled={publishMetadataLoading||!publishAssetId}>{publishMetadataLoading?"Generating…":"Generate SEO with AI"}</button></div>
             <label>Video asset</label>
             <select className="field" value={publishAssetId} onChange={e=>{const id=e.target.value;setPublishAssetId(id);const asset=mediaAssets.find(item=>item.id===id);const story=stories.find(item=>String(item.id)===String(asset?.story_id));if(story)setPublishTitle(story.title);}}>
               <option value="">Select a generated video…</option>
