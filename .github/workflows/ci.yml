@@ -29,6 +29,9 @@ jobs:
       - name: Validate backend JavaScript
         run: node --check server/index.js
 
+      - name: Test publishing approval safeguards
+        run: node --test tests/publishing-review-policy.test.js
+
       - name: Build Vite application
         run: npm run build
 
