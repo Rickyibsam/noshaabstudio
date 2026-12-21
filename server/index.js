@@ -277,7 +277,7 @@ function oauthConfig(provider) {
     clientId: process.env.YOUTUBE_CLIENT_ID, clientSecret: process.env.YOUTUBE_CLIENT_SECRET,
     authorize: "https://accounts.google.com/o/oauth2/v2/auth", token: "https://oauth2.googleapis.com/token",
     redirect: API_ORIGIN + "/oauth/youtube/callback",
-    scopes: ["https://www.googleapis.com/auth/youtube.readonly","https://www.googleapis.com/auth/youtube.upload"]
+    scopes: ["https://www.googleapis.com/auth/youtube.readonly","https://www.googleapis.com/auth/youtube.upload","https://www.googleapis.com/auth/yt-analytics.readonly"]
   } : null;
   if (provider === "tiktok") return process.env.TIKTOK_CLIENT_KEY && process.env.TIKTOK_CLIENT_SECRET ? {
     clientId: process.env.TIKTOK_CLIENT_KEY, clientSecret: process.env.TIKTOK_CLIENT_SECRET,
@@ -677,6 +677,41 @@ main{width:min(100%,680px);border:1px solid #665333;border-radius:22px;padding:3
       return send(res, 200, { integrations: result.rows });
     }
 
+    if (req.method === "GET" && url.pathname === "/analytics/youtube") {
+      const integrationId = String(url.searchParams.get("integration_id") || "");
+      const startDate = String(url.searchParams.get("start_date") || "");
+      const endDate = String(url.searchParams.get("end_date") || "");
+      const validDate = value => /^\\d{4}-\\d{2}-\\d{2}$/.test(value) && Number.isFinite(new Date(value + "T00:00:00Z").getTime());
+      if (!/^[0-9a-f-]{36}$/i.test(integrationId) || !validDate(startDate) || !validDate(endDate) || startDate > endDate) return send(res,400,{error:"A valid YouTube channel and date range are required."});
+      if ((new Date(endDate+"T00:00:00Z").getTime()-new Date(startDate+"T00:00:00Z").getTime()) > 366*86400000) return send(res,400,{error:"Analytics date range cannot exceed 366 days."});
+      const integration = await pool.query(
+        "SELECT id,credentials_encrypted,token_expires_at FROM public.integrations WHERE id=$1 AND workspace_id=$2 AND provider='youtube' AND status='connected'",
+        [integrationId,workspace.id]
+      );
+      if (!integration.rowCount) return send(res,404,{error:"Connected YouTube channel not found in this workspace."});
+      try {
+        const accessToken = await youtubeAccessToken(integration.rows[0]);
+        const reportUrl = new URL("https://youtubeanalytics.googleapis.com/v2/reports");
+        reportUrl.search = new URLSearchParams({
+          ids:"channel==MINE",
+          startDate,
+          endDate,
+          metrics:"views,estimatedMinutesWatched,averageViewDuration,subscribersGained,subscribersLost",
+          dimensions:"day",
+          sort:"day"
+        }).toString();
+        const response = await fetch(reportUrl,{headers:{Authorization:"Bearer "+accessToken},signal:AbortSignal.timeout(30000)});
+        const report = await response.json().catch(()=>({}));
+        if (!response.ok) {
+          const detail = report?.error?.message || "YouTube Analytics request failed.";
+          if (response.status===403) return send(res,403,{error:"YouTube Analytics access is not approved for this channel. Reconnect it and grant YouTube Analytics read-only permission."});
+          return send(res,502,{error:detail.slice(0,500)});
+        }
+        return send(res,200,{analytics:report});
+      } catch (error) {
+        return send(res,502,{error:error instanceof Error?error.message:"Unable to retrieve YouTube analytics."});
+      }
+    }
     if (req.method === "GET" && url.pathname === "/publishing/reviews") {
       const result = await pool.query(
         `SELECT pr.id,pr.story_id,s.title AS story_title,pr.media_asset_id,ma.file_name,ma.mime_type,
