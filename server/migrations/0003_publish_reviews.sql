@@ -27,7 +27,7 @@ CREATE TABLE IF NOT EXISTS public.publish_reviews (
   updated_at timestamptz NOT NULL DEFAULT now(),
   published_at timestamptz,
   CHECK (
-    (status NOT IN ('approved','uploading','published') OR (approved_by IS NOT NULL AND approved_at IS NOT NULL))
+    (status NOT IN ('approved','uploading','uploaded','scheduled','published') OR (approved_by IS NOT NULL AND approved_at IS NOT NULL))
   ),
   CHECK (
     (status NOT IN ('uploaded','scheduled','published') OR (published_video_id IS NOT NULL AND published_url IS NOT NULL AND uploaded_at IS NOT NULL))
