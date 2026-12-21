@@ -147,8 +147,9 @@ export type PublishReview = {
   privacy_status: "private" | "unlisted" | "public";
   made_for_kids: boolean;
   scheduled_at: string | null;
-  status: "pending_review" | "approved" | "rejected" | "uploading" | "published" | "failed";
+  status: "pending_review" | "approved" | "rejected" | "uploading" | "uploaded" | "scheduled" | "published" | "failed";
   approved_at?: string | null;
+  uploaded_at?: string | null;
   published_video_id?: string | null;
   published_url?: string | null;
   failure_reason?: string | null;
