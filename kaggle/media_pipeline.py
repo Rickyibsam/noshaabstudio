@@ -57,6 +57,7 @@ def assemble_narrated_video(
     subtitles_path: Path | None = None,
     music_path: Path | None = None,
     music_volume: float = 0.12,
+    output_size: tuple[int, int] | None = None,
 ) -> dict[str, Any]:
     """Mux narration/music and optional SRT captions onto existing footage.
 
@@ -88,9 +89,23 @@ def assemble_narrated_video(
         filters.append("[voice][music]amix=inputs=2:duration=first:dropout_transition=2[aout]")
     else:
         filters.append("[voice]anull[aout]")
+    if output_size:
+        width, height = output_size
+        if width < 2 or height < 2:
+            raise MediaPipelineError("Output dimensions must be at least 2 pixels.")
+        filters.append(
+            f"[0:v]scale={width}:{height}:force_original_aspect_ratio=decrease,"
+            f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1[vbase]"
+        )
+        video_source = "[vbase]"
+    else:
+        video_source = "[0:v:0]"
     if subtitles_path:
         subtitle_arg = str(subtitles_path).replace("\\", "\\\\").replace(":", "\\:")
-        filters.append(f"[0:v]subtitles='{subtitle_arg}':force_style='FontName=DejaVu Sans,FontSize=20,Outline=2,Shadow=1,Alignment=2'[vout]")
+        filters.append(f"{video_source}subtitles='{subtitle_arg}':force_style='FontName=DejaVu Sans,FontSize=20,Outline=2,Shadow=1,Alignment=2'[vout]")
+        video_map = "[vout]"
+    elif output_size:
+        filters.append("[vbase]null[vout]")
         video_map = "[vout]"
     else:
         video_map = "0:v:0"
