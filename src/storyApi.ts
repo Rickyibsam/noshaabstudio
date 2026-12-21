@@ -131,6 +131,13 @@ export async function getMediaAssets(): Promise<MediaAsset[]> {
   const result = await requestFrom<{media:MediaAsset[]}>(backendApiUrl, "media");
   return result?.media ?? [];
 }
+export type YouTubeMetadata = {title:string;description:string;tags:string[];hashtags:string[];model:string};
+export async function generateYouTubeMetadata(input:{title:string;script:string;language?:string;format?:string}):Promise<YouTubeMetadata>{
+  const result=await requestFrom<{metadata:YouTubeMetadata}>(backendApiUrl,"generate/youtube-metadata","POST",input);
+  if(!result?.metadata) throw new Error("AI did not return YouTube metadata.");
+  return result.metadata;
+}
+
 export type YouTubeAnalyticsReport = {
   columnHeaders?: Array<{name:string;columnType?:string;dataType?:string}>;
   rows?: Array<Array<string|number>>;
