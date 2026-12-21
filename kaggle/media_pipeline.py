@@ -153,3 +153,37 @@ def write_manifest(output_path: Path, report: dict[str, Any], *, format_name: st
         "validation": report,
     }, indent=2), encoding="utf-8")
     return manifest
+
+
+def upload_metadata(media_path: Path) -> dict[str, Any]:
+    """Read the quality manifest that accompanies a final MP4 upload."""
+    manifest = media_path.with_suffix(".manifest.json")
+    if not manifest.is_file():
+        return {}
+    try:
+        payload = json.loads(manifest.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise MediaPipelineError("Final media quality manifest is missing or invalid.") from exc
+    validation = payload.get("validation")
+    if not isinstance(validation, dict):
+        raise MediaPipelineError("Final media quality manifest has no validation report.")
+    try:
+        duration = float(validation.get("duration") or 0)
+        width = int(validation.get("width") or 0)
+        height = int(validation.get("height") or 0)
+    except (TypeError, ValueError) as exc:
+        raise MediaPipelineError("Final media quality manifest has invalid dimensions or duration.") from exc
+    if duration <= 0 or width <= 0 or height <= 0 or validation.get("has_audio") is not True:
+        raise MediaPipelineError("Final MP4 must have positive duration, valid dimensions and an audio stream.")
+    return {
+        "format": str(payload.get("format") or "")[:40],
+        "language": str(payload.get("language") or "")[:20],
+        "validation": {
+            "duration": duration,
+            "width": width,
+            "height": height,
+            "video_codec": str(validation.get("video_codec") or "")[:40],
+            "audio_codec": str(validation.get("audio_codec") or "")[:40],
+            "has_audio": True,
+        },
+    }
