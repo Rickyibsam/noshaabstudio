@@ -144,8 +144,8 @@ export type YouTubeAnalyticsReport = {
   kind?: string;
   [key:string]: unknown;
 };
-export async function getYouTubeAnalytics(integrationId:string,startDate:string,endDate:string):Promise<YouTubeAnalyticsReport>{
-  const params=new URLSearchParams({integration_id:integrationId,start_date:startDate,end_date:endDate});
+export async function getYouTubeAnalytics(integrationId:string,startDate:string,endDate:string,reportType:"daily"|"videos"="daily"):Promise<YouTubeAnalyticsReport>{
+  const params=new URLSearchParams({integration_id:integrationId,start_date:startDate,end_date:endDate,report_type:reportType});
   const result=await requestFrom<{analytics:YouTubeAnalyticsReport}>(backendApiUrl,"analytics/youtube?"+params.toString());
   if(!result?.analytics) throw new Error("YouTube Analytics returned no report.");
   return result.analytics;
