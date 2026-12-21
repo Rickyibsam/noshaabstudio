@@ -665,7 +665,7 @@ main{width:min(100%,680px);border:1px solid #665333;border-radius:22px;padding:3
       const authUrl = new URL(cfg.authorize);
       authUrl.search = new URLSearchParams({
         ...(provider==="tiktok"?{client_key:cfg.clientId}:{client_id:cfg.clientId}),response_type:"code",redirect_uri:cfg.redirect,scope:cfg.scopes.join(","),
-        state, ...(provider==="youtube"?{access_type:"offline",include_granted_scopes:"true",prompt:"consent"}:{})
+        state, scope:cfg.scopes.join(provider==="youtube"?" ":",") , ...(provider==="youtube"?{access_type:"offline",include_granted_scopes:"true",prompt:"consent"}:{})
       }).toString();
       return send(res,200,{authorization_url:authUrl.toString()});
     }
