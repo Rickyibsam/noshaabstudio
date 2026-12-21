@@ -575,18 +575,47 @@ main{width:min(100%,680px);border:1px solid #665333;border-radius:22px;padding:3
         const contentType=String(req.headers["content-type"]||"application/octet-stream").split(";")[0].trim().toLowerCase();
         const allowedMime=new Set(["video/mp4","video/webm","audio/mpeg","audio/wav","image/png","image/jpeg","image/webp"]);
         if(!allowedMime.has(contentType)) return send(res,415,{error:"Unsupported media type."});
+        const encodedMetadata=String(req.headers["x-media-metadata"]||"");
+        if(encodedMetadata.length>16000) return send(res,400,{error:"Media validation metadata is too large."});
+        let workerMetadata={};
+        if(encodedMetadata) {
+          try { workerMetadata=JSON.parse(Buffer.from(encodedMetadata,"base64url").toString("utf8")); }
+          catch { return send(res,400,{error:"Media validation metadata is invalid."}); }
+        }
         const bytes=await readRawBody(req);
         if(bytes.length<1) return send(res,400,{error:"Media file is empty."});
         const fileName=String(req.headers["x-file-name"]||"generated-media").replace(/[^a-zA-Z0-9._-]/g,"_").slice(0,180);
         const client=await pool.connect();
         try {
           await client.query("BEGIN");
-          const job=await client.query("SELECT j.id,j.story_id,s.workspace_id FROM public.production_jobs j JOIN public.stories s ON s.id=j.story_id WHERE j.id=$1 AND j.status='running'",[mediaMatch[1]]);
+          const job=await client.query("SELECT j.id,j.story_id,j.job_type,s.workspace_id FROM public.production_jobs j JOIN public.stories s ON s.id=j.story_id WHERE j.id=$1 AND j.status='running'",[mediaMatch[1]]);
           if(!job.rowCount){await client.query("ROLLBACK");return send(res,404,{error:"Running production job not found."});}
           const row=job.rows[0];
+          const validation=workerMetadata && typeof workerMetadata.validation==="object" ? workerMetadata.validation : null;
+          if(["shorts","long_video"].includes(row.job_type)) {
+            const duration=Number(validation?.duration), width=Number(validation?.width), height=Number(validation?.height);
+            const expected=row.job_type==="shorts" ? [1080,1920] : [1920,1080];
+            if(!validation || validation.has_audio!==true || !Number.isFinite(duration) || duration<=0 || width!==expected[0] || height!==expected[1]) {
+              await client.query("ROLLBACK");
+              return send(res,422,{error:"Final video failed server-side quality metadata checks. Shorts require 1080x1920; long videos require 1920x1080 and an audio stream."});
+            }
+          }
+          const safeMetadata={
+            source:"kaggle-worker",
+            ...(typeof workerMetadata.format==="string" ? {format:workerMetadata.format.slice(0,40)} : {}),
+            ...(typeof workerMetadata.language==="string" ? {language:workerMetadata.language.slice(0,20)} : {}),
+            ...(validation ? {validation:{
+              duration:Number(validation.duration),
+              width:Number(validation.width),
+              height:Number(validation.height),
+              video_codec:String(validation.video_codec||"").slice(0,40),
+              audio_codec:String(validation.audio_codec||"").slice(0,40),
+              has_audio:validation.has_audio===true
+            }} : {})
+          };
           const inserted=await client.query(
             "INSERT INTO public.media_assets(workspace_id,story_id,job_id,file_name,mime_type,file_size,file_data,metadata) VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb) RETURNING id,file_name,mime_type,file_size,created_at",
-            [row.workspace_id,row.story_id,row.id,fileName,contentType,bytes.length,bytes,JSON.stringify({source:"colab-worker"})]
+            [row.workspace_id,row.story_id,row.id,fileName,contentType,bytes.length,bytes,JSON.stringify(safeMetadata)]
           );
           await client.query("COMMIT");
           return send(res,201,{media:inserted.rows[0]});

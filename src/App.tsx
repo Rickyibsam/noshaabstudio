@@ -271,8 +271,13 @@ export default function App() {
       return;
     }
     setVideoRendering(true); setVideoProgress(0); setVideoError("");
+    let stream: MediaStream | null = null;
+    let audioContext: AudioContext | null = null;
+    let musicOscillators: OscillatorNode[] = [];
+    let recorder: MediaRecorder | null = null;
     try {
       const scenes = (videoScenes.length ? videoScenes : selectedVideoStory.script.split(/(?<=[.!?؟])\s+/).map(s=>s.trim()).filter(Boolean)).slice(0,12);
+      if (!scenes.length) throw new Error("Add script text before rendering a video.");
       const canvas = document.createElement("canvas"); canvas.width=1280; canvas.height=720;
       const ctx = canvas.getContext("2d");
       if (!ctx) throw new Error("Could not start the video canvas.");
@@ -296,10 +301,10 @@ export default function App() {
       };
       draw(scenes[0],0,0);
       canvas.toBlob(blob=>{if(blob){if(thumbnailUrl)URL.revokeObjectURL(thumbnailUrl);setThumbnailUrl(URL.createObjectURL(blob));}},"image/png");
-      const stream=canvas.captureStream(30);
-      // Create an original, royalty-free synthesized background music bed.
+      stream=canvas.captureStream(30);
       const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
-      const audioContext = new AudioContextClass();
+      if (!AudioContextClass) throw new Error("This browser does not support Web Audio background music.");
+      audioContext = new AudioContextClass();
       await audioContext.resume();
       const musicDestination = audioContext.createMediaStreamDestination();
       const musicGain = audioContext.createGain();
@@ -311,9 +316,9 @@ export default function App() {
         "Adventure":[196.00,246.94,293.66],
         "Calm Piano":[174.61,220.00,261.63]
       };
-      const musicOscillators = (chordSets[musicMood] || chordSets["Playful Kids"]).map((frequency:number,index:number)=>{
-        const oscillator=audioContext.createOscillator();
-        const voiceGain=audioContext.createGain();
+      musicOscillators = (chordSets[musicMood] || chordSets["Playful Kids"]).map((frequency:number,index:number)=>{
+        const oscillator=audioContext!.createOscillator();
+        const voiceGain=audioContext!.createGain();
         oscillator.type=index===0?"sine":"triangle";
         oscillator.frequency.value=frequency;
         voiceGain.gain.value=index===0?0.55:0.22;
@@ -322,12 +327,13 @@ export default function App() {
       });
       for(const track of musicDestination.stream.getAudioTracks()) stream.addTrack(track);
       const mimeType=MediaRecorder.isTypeSupported("video/webm;codecs=vp9")?"video/webm;codecs=vp9":"video/webm";
-      const recorder=new MediaRecorder(stream,{mimeType,videoBitsPerSecond:5000000});
+      if (!MediaRecorder.isTypeSupported(mimeType)) throw new Error("This browser does not support a compatible WebM video encoder.");
+      recorder=new MediaRecorder(stream,{mimeType,videoBitsPerSecond:5000000});
       const chunks:BlobPart[]=[];
       const completed=new Promise<void>((resolve,reject)=>{
-        recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
-        recorder.onerror=()=>reject(new Error("Browser video recording failed."));
-        recorder.onstop=()=>{const blob=new Blob(chunks,{type:"video/webm"});if(!blob.size){reject(new Error("The browser returned an empty video."));return;}if(renderedVideoUrl)URL.revokeObjectURL(renderedVideoUrl);setRenderedVideoUrl(URL.createObjectURL(blob));resolve();};
+        recorder!.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};
+        recorder!.onerror=()=>reject(new Error("Browser video recording failed."));
+        recorder!.onstop=()=>{const blob=new Blob(chunks,{type:"video/webm"});if(!blob.size){reject(new Error("The browser returned an empty video."));return;}if(renderedVideoUrl)URL.revokeObjectURL(renderedVideoUrl);setRenderedVideoUrl(URL.createObjectURL(blob));resolve();};
       });
       recorder.start(250);
       const sceneMs=3500;const total=sceneMs*scenes.length;const started=performance.now();
@@ -340,13 +346,20 @@ export default function App() {
       });
       recorder.stop();
       await completed;
-      stream.getTracks().forEach(track=>track.stop());
-      musicOscillators.forEach(oscillator=>{try{oscillator.stop();}catch{}});
-      await audioContext.close();
       setVideoProgress(100);
     } catch(error) {
       setVideoError(error instanceof Error?error.message:"Video export failed.");
-    } finally { setVideoRendering(false); }
+    } finally {
+      if (recorder && recorder.state !== "inactive") {
+        try { recorder.stop(); } catch { /* Recorder may already have stopped. */ }
+      }
+      stream?.getTracks().forEach(track=>track.stop());
+      musicOscillators.forEach(oscillator=>{try{oscillator.stop();}catch{}});
+      if (audioContext && audioContext.state !== "closed") {
+        try { await audioContext.close(); } catch { /* Release failure must not hide the render result. */ }
+      }
+      setVideoRendering(false);
+    }
   };
   const downloadThumbnail = () => {
     if(!thumbnailUrl)return;const a=document.createElement("a");a.href=thumbnailUrl;a.download=(selectedVideoStory?.title||"noshaabstudio")+"-thumbnail.png";a.click();
@@ -587,7 +600,7 @@ export default function App() {
     <aside className="sidebar">
       <div className="brand"><img className="brand-logo" src="/noshaabstudio-logo.svg" alt="Noshaab Studio Production House"/><div><b>NOSHAAB STUDIO</b><small>PRODUCTION HOUSE</small></div></div>
       <div className="workspace">CREATOR WORKSPACE</div>
-      <nav>{nav.map(([key,Icon])=><button key={key} className={active===key?"nav-item active":"nav-item"} onClick={()=>setActive(key)}><Icon size={18}/><span>{t[key]}</span></button>)}</nav>
+      <nav>{nav.map(([key,Icon])=><button key={key} data-testid={"nav-"+key} className={active===key?"nav-item active":"nav-item"} onClick={()=>setActive(key)}><Icon size={18}/><span>{t[key]}</span></button>)}</nav>
       <div className="side-bottom"><span className="online-dot"/> Private creator workspace <small>{cloudStatus}</small></div>
     </aside>
     <main className="main">
@@ -649,7 +662,7 @@ export default function App() {
             <div className="storyboard">{(videoScenes.length?videoScenes:[selectedVideoStory.script]).map((scene,i)=><article className="scene-card" key={i}><span>SCENE {String(i+1).padStart(2,"0")}</span><p>{scene.slice(0,700)}{scene.length>700?"…":""}</p><small>Animated title and scene card · subtitles can be exported separately</small></article>)}</div>
             {videoRendering&&<div className="preview"><span>VIDEO RENDERING · {videoProgress}%</span><div style={{height:7,background:"#343943",borderRadius:8,overflow:"hidden",marginTop:9}}><div style={{height:"100%",width:videoProgress+"%",background:"#c5a059",transition:"width .2s"}}/></div></div>}
             {videoError&&<div className="writer-error" role="alert">{videoError}</div>}
-            {(renderedVideoUrl||thumbnailUrl)&&<div className="panel" style={{marginTop:18}}><div className="panel-head"><div><h2>Your video is ready</h2><p>Free browser render · WebM video · PNG thumbnail</p></div></div>{renderedVideoUrl&&<video controls playsInline src={renderedVideoUrl} style={{width:"100%",maxHeight:460,background:"#090b0f",borderRadius:9}}/>}<div className="studio-actions" style={{marginTop:14}}>{renderedVideoUrl&&<button className="primary" onClick={downloadRenderedVideo}>Download video (.webm)</button>}{thumbnailUrl&&<button className="secondary" onClick={downloadThumbnail}>Download thumbnail (.png)</button>}</div></div>}
+            {(renderedVideoUrl||thumbnailUrl)&&<div className="panel" style={{marginTop:18}}><div className="panel-head"><div><h2>{renderedVideoUrl?"Your video is ready":"Thumbnail preview ready"}</h2><p>{renderedVideoUrl?"Free browser render · WebM video · PNG thumbnail":"Video rendering is still in progress; the thumbnail is ready."}</p></div></div>{renderedVideoUrl&&<video controls playsInline src={renderedVideoUrl} style={{width:"100%",maxHeight:460,background:"#090b0f",borderRadius:9}}/>}<div className="studio-actions" style={{marginTop:14}}>{renderedVideoUrl&&<button className="primary" onClick={downloadRenderedVideo}>Download video (.webm)</button>}{thumbnailUrl&&<button className="secondary" onClick={downloadThumbnail}>Download thumbnail (.png)</button>}</div></div>}
           </> : <div className="empty"><Film size={34}/><b>Create a story script first.</b><button className="secondary" onClick={()=>setActive("writer")}>Open Script Writer</button></div>}</section><div className="preview"><span>FREE RENDER ENGINE</span> The browser storyboard preview is not an AI-generated film. Actual MP4 generation requires a connected cloud video provider and an available worker. Do not treat a queued job or a small media file as a finished video until playback is verified.</div>
         </> : active==="media" ? <>
           <div className="page-head"><div><div className="eyebrow">YOUR GENERATED ASSETS</div><h1>Media Library</h1><p className="page-subtitle">Private workspace storage for videos, narration audio and thumbnails generated by your production queue.</p></div><button className="secondary" onClick={()=>{setMediaLoading(true);getMediaAssets().then(setMediaAssets).catch(error=>setMediaError(error instanceof Error?error.message:"Unable to refresh media library.")).finally(()=>setMediaLoading(false));}}>Refresh library</button></div>
