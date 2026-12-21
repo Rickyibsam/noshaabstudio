@@ -685,7 +685,7 @@ main{width:min(100%,680px);border:1px solid #665333;border-radius:22px;padding:3
       if (!/^[0-9a-f-]{36}$/i.test(integrationId) || !validDate(startDate) || !validDate(endDate) || startDate > endDate) return send(res,400,{error:"A valid YouTube channel and date range are required."});
       if ((new Date(endDate+"T00:00:00Z").getTime()-new Date(startDate+"T00:00:00Z").getTime()) > 366*86400000) return send(res,400,{error:"Analytics date range cannot exceed 366 days."});
       const integration = await pool.query(
-        "SELECT id,credentials_encrypted,token_expires_at FROM public.integrations WHERE id=$1 AND workspace_id=$2 AND provider='youtube' AND status='connected'",
+        "SELECT id,external_account_id,credentials_encrypted,token_expires_at FROM public.integrations WHERE id=$1 AND workspace_id=$2 AND provider='youtube' AND status='connected'",
         [integrationId,workspace.id]
       );
       if (!integration.rowCount) return send(res,404,{error:"Connected YouTube channel not found in this workspace."});
@@ -693,7 +693,7 @@ main{width:min(100%,680px);border:1px solid #665333;border-radius:22px;padding:3
         const accessToken = await youtubeAccessToken(integration.rows[0]);
         const reportUrl = new URL("https://youtubeanalytics.googleapis.com/v2/reports");
         reportUrl.search = new URLSearchParams({
-          ids:"channel==MINE",
+          ids:"channel=="+integration.rows[0].external_account_id,
           startDate,
           endDate,
           metrics:"views,estimatedMinutesWatched,averageViewDuration,subscribersGained,subscribersLost",
