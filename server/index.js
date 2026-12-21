@@ -133,6 +133,50 @@ async function generateScript(body) {
   return { script: script.trim(), model: model + " (OVHcloud free anonymous endpoint)" };
 }
 
+async function generateYouTubeMetadata(body) {
+  const endpoint = "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions";
+  const model = "Qwen3.5-397B-A17B";
+  const script = String(body.script || "").slice(0,30000);
+  if (!script.trim()) throw new Error("A video script or transcript is required to generate YouTube metadata.");
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Accept": "application/json" },
+    body: JSON.stringify({
+      model,
+      messages: [
+        { role: "system", content: "You are a YouTube SEO editor. Create accurate, compelling metadata for original content. Never invent facts, claims, sources, or chapter timestamps. Return valid JSON only." },
+        { role: "user", content: [
+          "Create YouTube metadata for this video.",
+          "Language: " + String(body.language || "English").slice(0,40),
+          "Video format: " + String(body.format || "Long-form").slice(0,40),
+          "Current working title: " + String(body.title || "").slice(0,160),
+          "Return JSON with exactly these keys: title (max 100 characters), description (max 5000 characters, useful summary and relevant credits/source note only if supported by script), tags (array of up to 30 concise tags, total 500 characters), hashtags (array of up to 5).",
+          "Script/transcript:",
+          script
+        ].join("\n\n") }
+      ],
+      max_tokens: 1600,
+      temperature: 0.45
+    }),
+    signal: AbortSignal.timeout(90000)
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result?.error?.message || "Free AI metadata generation failed (" + response.status + ").");
+  const raw = result?.choices?.[0]?.message?.content;
+  if (typeof raw !== "string" || !raw.trim()) throw new Error("Free AI service returned empty metadata.");
+  const cleaned = raw.trim().replace(/^\x60{3}(?:json)?\s*/i,"").replace(/\s*\x60{3}$/,"");
+  let parsed;
+  try { parsed = JSON.parse(cleaned); }
+  catch { throw new Error("AI metadata was not valid JSON. Please retry generation."); }
+  const title = String(parsed.title || "").trim().slice(0,100);
+  const description = String(parsed.description || "").trim().slice(0,5000);
+  const tags = Array.isArray(parsed.tags) ? parsed.tags.map(tag=>String(tag).trim()).filter(Boolean).slice(0,30) : [];
+  const hashtags = Array.isArray(parsed.hashtags) ? parsed.hashtags.map(tag=>String(tag).trim()).filter(Boolean).slice(0,5) : [];
+  if (!title) throw new Error("AI metadata did not include a valid video title.");
+  if (tags.some(tag=>tag.length>100) || tags.reduce((sum,tag)=>sum+tag.length,0)>500) throw new Error("AI returned tags longer than YouTube supports. Please retry.");
+  return { title, description, tags, hashtags, model };
+}
+
 function languageCode(value) {
   const v = String(value || "English").toLowerCase();
   return v.includes("urdu") && v.includes("english") ? "mixed" : v.includes("urdu") ? "ur" : "en";
@@ -605,6 +649,14 @@ main{width:min(100%,680px);border:1px solid #665333;border-radius:22px;padding:3
       } catch (error) {
         const message = error instanceof Error ? error.message : "Free AI generation failed.";
         return send(res, 503, { error: message });
+      }
+    }
+    if (req.method === "POST" && url.pathname === "/generate/youtube-metadata") {
+      const body = await readBody(req);
+      try {
+        return send(res,200,{metadata:await generateYouTubeMetadata(body)});
+      } catch (error) {
+        return send(res,503,{error:error instanceof Error?error.message:"AI metadata generation failed."});
       }
     }
     const workspace = await workspaceForUser(userId);
