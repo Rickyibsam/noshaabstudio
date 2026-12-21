@@ -41,19 +41,16 @@ test("scheduled uploads are private and retain the scheduled publish time", () =
 });
 
 test("YouTube Analytics access is channel and workspace scoped", () => {
-  assert.match(server, /yt-analytics\\.readonly/);
-  assert.match(server, /url\\.pathname === "\/analytics\/youtube"/);
-  assert.match(server, /WHERE id=\\$1 AND workspace_id=\\$2 AND provider='youtube' AND status='connected'/);
+  assert.ok(server.includes("yt-analytics.readonly"));
+  assert.ok(server.includes('url.pathname === "/analytics/youtube"'));
+  assert.ok(server.includes("WHERE id=$1 AND workspace_id=$2 AND provider='youtube' AND status='connected'"));
+  assert.ok(server.includes('ids:"channel=="+integration.rows[0].external_account_id'));
 });
 
 test("Google OAuth scopes use the required space delimiter", () => {
-  assert.match(server, /scope:cfg\\.scopes\\.join\\(provider==="youtube"\\?" ":","\\)/);
+  assert.ok(server.includes('scope:cfg.scopes.join(provider==="youtube"?" ":",")'));
 });
 
 test("scheduled YouTube publishing requires public visibility", () => {
-  assert.match(server, /scheduledAt && privacyStatus !== "public"/);
-});
-
-test("analytics report is queried for the selected channel rather than an arbitrary default", () => {
-  assert.match(server, /ids:"channel=="\+integration\.rows\[0\]\.external_account_id/);
+  assert.ok(server.includes('scheduledAt && privacyStatus !== "public"'));
 });
