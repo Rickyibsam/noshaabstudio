@@ -81,3 +81,8 @@ test("video analytics report is limited to the selected channel and ranked by vi
   assert.ok(server.includes('reportType==="videos"?"-views":"day"'));
   assert.ok(server.includes('maxResults:"50"'));
 });
+
+test("top-video analytics enriches IDs with authorized YouTube video titles", () => {
+  assert.ok(server.includes("https://www.googleapis.com/youtube/v3/videos"));
+  assert.ok(server.includes("report.videoDetails ="));
+});
