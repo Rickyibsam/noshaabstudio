@@ -39,3 +39,13 @@ test("scheduled uploads are private and retain the scheduled publish time", () =
   assert.match(server, /publishAt: new Date\(review\.scheduled_at\)\.toISOString\(\)/);
   assert.match(server, /futureScheduled \? "scheduled" : "uploaded"/);
 });
+
+test("YouTube Analytics access is channel and workspace scoped", () => {
+  assert.match(server, /yt-analytics\\.readonly/);
+  assert.match(server, /url\\.pathname === "\/analytics\/youtube"/);
+  assert.match(server, /WHERE id=\\$1 AND workspace_id=\\$2 AND provider='youtube' AND status='connected'/);
+});
+
+test("Google OAuth scopes use the required space delimiter", () => {
+  assert.match(server, /scope:cfg\\.scopes\\.join\\(provider==="youtube"\\?" ":","\\)/);
+});
