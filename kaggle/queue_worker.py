@@ -119,7 +119,7 @@ class StudioWorker:
         title = str(job.get("title") or "Original story")[:140]
         language = str(job.get("language") or "en")
         headings = list(re.finditer(r"(?im)^\s*SCENE\s+\d+[^\n]*", script))
-        sentences = [s.strip() for s in re.split(r"(?<=[.!?؟])\\s+|\\n+", script) if len(s.strip()) > 12]
+        sentences = [s.strip() for s in re.split(r"(?<=[.!?؟])\s+|\n+", script) if len(s.strip()) > 12]
         if not sentences:
             sentences = [script.strip() or title]
 
