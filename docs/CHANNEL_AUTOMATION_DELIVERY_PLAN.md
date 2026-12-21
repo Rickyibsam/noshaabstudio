@@ -81,8 +81,8 @@ Implemented in PR #18 (not merged or deployed):
 - Owner-only approval; generic GPU workers cannot claim publishing jobs.
 - Encrypted server-side credential decryption, refresh-token renewal, and preservation of an existing refresh token on reconnect.
 - Resumable YouTube upload with title, description, tags, category, privacy, made-for-kids declaration, and scheduled publish time.
-- Publisher UI with video preview and review of the exact metadata before approval.
-- YouTube Analytics read-only OAuth scope, selected-channel daily report endpoint, and a basic analytics dashboard.
+- Publisher UI with video preview, AI-generated SEO metadata (title, description, tags, hashtags), and review of the exact metadata before approval.
+- YouTube Analytics read-only OAuth scope, selected-channel daily and top-video reports, and an analytics dashboard with views, engaged views, watch time, average view duration/percentage, engagement counts, and subscriber changes.
 - CI policy tests for review gating, workspace/account binding, selected-channel analytics, OAuth scope formatting, and scheduled publishing.
 
 Not yet verified or complete:
