@@ -15,7 +15,7 @@
 - YouTube OAuth callback can store multiple channel accounts with encrypted credentials when server-side OAuth credentials and token encryption are configured.
 - Meta Facebook/Instagram OAuth foundation and TikTok basic profile OAuth foundation exist. Bilibili is explicitly blocked pending approved Open Platform credentials.
 - Wan 2.1 Colab worker integration exists, but is disabled by default. Live GPU inference and full production upload have not been verified.
-- The current worker claims only `shorts` and `long_video` jobs and currently renders one clip per job. Multi-scene assembly, narration, music/SFX integration, and an always-on worker are not complete.
+- The Kaggle worker already renders multi-shot sequences (3 shots for Shorts, 4 for long-form, and 1 for visuals) and concatenates them into an MP4. The backend worker claim list was missing the supported `visuals`, `voice`, and `thumbnail` types; PR #18 expands it. Narration is generated as a separate audio asset and is not yet mixed into the video; music/SFX integration and an always-on worker remain incomplete.
 - The Publisher and Analytics screens are still placeholders. No complete YouTube upload, scheduling, or analytics-report workflow is currently implemented.
 - Current YouTube OAuth scopes include `youtube.readonly` and `youtube.upload`; analytics-specific access and reporting are not implemented.
 - An open browser-playback CI PR exists (#11); it must be reconciled with current main before merging. Do not assume it is merged or that its tests passed.
@@ -60,7 +60,7 @@
 - Generate topic, retention, title, thumbnail, and publishing-time recommendations; never promise virality.
 
 ### E. Production and distribution
-- Finish multi-scene long-form assembly, voice/narration, subtitles, music/SFX, thumbnail generation, MP4 validation, and media storage.
+- Finish richer multi-scene long-form assembly, mix generated narration into video, add subtitles and music/SFX, improve thumbnail generation, and validate MP4 duration/codec/audio/frames before media storage.
 - Add a persistent cloud worker and scheduler; free notebook sessions are not an always-on service.
 - Complete Facebook/Instagram publishing permissions and workflows; TikTok publishing requires its approved Content Posting API scopes. Bilibili requires platform approval and credentials.
 - Add monitoring, failure alerts, rate limits, quota visibility, and operational runbooks.
@@ -90,6 +90,6 @@ Not yet verified or complete:
 - The live Google OAuth application must be configured/approved for the analytics scope; existing connected accounts may need to reconnect.
 - No live YouTube upload or scheduled publication has been tested with an authorized channel.
 - Upload idempotency/reconciliation, post-upload processing-state polling, Shorts-specific analytics, and end-to-end API/database integration tests remain pending.
-- Wan GPU generation, multi-scene long-video assembly, narration/music integration, persistent worker scheduling, and other-platform publishing remain separate workstreams.
+- Wan GPU generation has a multi-shot prototype, but live GPU inference is not verified. Narration is still a separate asset rather than a mixed video track; subtitles/music/SFX, persistent worker scheduling, and other-platform publishing remain separate workstreams.
 
 This document tracks delivery status; passing static CI does not prove that external OAuth, YouTube upload, scheduled publication, or live GPU inference works in production.
