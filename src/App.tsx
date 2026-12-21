@@ -162,6 +162,7 @@ export default function App() {
   const [analyticsStartDate,setAnalyticsStartDate] = useState(()=>new Date(Date.now()-29*86400000).toISOString().slice(0,10));
   const [analyticsEndDate,setAnalyticsEndDate] = useState(()=>new Date().toISOString().slice(0,10));
   const [analyticsReport,setAnalyticsReport] = useState<YouTubeAnalyticsReport|null>(null);
+  const [videoAnalyticsReport,setVideoAnalyticsReport] = useState<YouTubeAnalyticsReport|null>(null);
   const [analyticsLoading,setAnalyticsLoading] = useState(false);
   const [analyticsError,setAnalyticsError] = useState("");
   const [kaggleStatus,setKaggleStatus] = useState<{configured:boolean;connected:boolean;status:string;checkedAt?:string}|null>(null);
@@ -208,8 +209,11 @@ export default function App() {
       if (!chosen) { setAnalyticsError("Connect a YouTube channel in Settings to view channel analytics."); setAnalyticsReport(null); return; }
       setAnalyticsIntegrationId(current=>current||chosen.id);
       try {
-        const report = await getYouTubeAnalytics(chosen.id,analyticsStartDate,analyticsEndDate);
-        if (mounted) setAnalyticsReport(report);
+        const [report,videoReport] = await Promise.all([
+          getYouTubeAnalytics(chosen.id,analyticsStartDate,analyticsEndDate,"daily"),
+          getYouTubeAnalytics(chosen.id,analyticsStartDate,analyticsEndDate,"videos")
+        ]);
+        if (mounted) { setAnalyticsReport(report); setVideoAnalyticsReport(videoReport); }
       } catch (error) {
         if (mounted) setAnalyticsError(error instanceof Error?error.message:"Unable to load YouTube analytics.");
       }
@@ -508,7 +512,13 @@ export default function App() {
   const loadAnalyticsReport = async () => {
     if (!analyticsIntegrationId) { setAnalyticsError("Select a connected YouTube channel."); return; }
     setAnalyticsLoading(true); setAnalyticsError("");
-    try { setAnalyticsReport(await getYouTubeAnalytics(analyticsIntegrationId,analyticsStartDate,analyticsEndDate)); }
+    try {
+      const [report,videoReport] = await Promise.all([
+        getYouTubeAnalytics(analyticsIntegrationId,analyticsStartDate,analyticsEndDate,"daily"),
+        getYouTubeAnalytics(analyticsIntegrationId,analyticsStartDate,analyticsEndDate,"videos")
+      ]);
+      setAnalyticsReport(report); setVideoAnalyticsReport(videoReport);
+    }
     catch(error) { setAnalyticsError(error instanceof Error?error.message:"Unable to load YouTube analytics."); }
     finally { setAnalyticsLoading(false); }
   };
@@ -741,7 +751,8 @@ export default function App() {
             const avg=(name:string)=>{const i=index(name);if(i<0||!rows.length)return "Not available";return Math.round(rows.reduce((sum,row)=>sum+Number(row[i]||0),0)/rows.length).toLocaleString();};
             const avgPercent=(name:string)=>{const i=index(name);if(i<0||!rows.length)return "Not available";return (rows.reduce((sum,row)=>sum+Number(row[i]||0),0)/rows.length).toFixed(1)+"%";};
             return <><section className="stats"><Stat icon={Activity} label="Views" value={total("views")} note="Selected reporting period"/><Stat icon={Activity} label="Engaged views" value={total("engagedViews")} note="Views past the first frame or play action"/><Stat icon={Activity} label="Watch minutes" value={total("estimatedMinutesWatched")} note="Estimated minutes watched"/><Stat icon={Activity} label="Average view duration" value={avg("averageViewDuration")+" sec"} note="Daily average of returned values"/><Stat icon={Activity} label="Average viewed" value={avgPercent("averageViewPercentage")} note="Daily average of returned values"/><Stat icon={Youtube} label="Net subscribers" value={String(Number(total("subscribersGained")==="Not available"?0:total("subscribersGained"))-Number(total("subscribersLost")==="Not available"?0:total("subscribersLost")))} note="Gained minus lost"/></section>
-              <section className="panel"><div className="panel-head"><div><h2>Daily performance</h2><p>{rows.length} reporting days returned by YouTube</p></div></div>{rows.length?<div style={{overflowX:"auto"}}><table className="data-table"><thead><tr>{headers.map((header,i)=><th key={i}>{header.name}</th>)}</tr></thead><tbody>{rows.map((row,i)=><tr key={i}>{row.map((value,j)=><td key={j}>{String(value)}</td>)}</tr>)}</tbody></table></div>:<div className="empty">No analytics rows were returned for this period.</div>}</section></>;
+              <section className="panel"><div className="panel-head"><div><h2>Daily performance</h2><p>{rows.length} reporting days returned by YouTube</p></div></div>{rows.length?<div style={{overflowX:"auto"}}><table className="data-table"><thead><tr>{headers.map((header,i)=><th key={i}>{header.name}</th>)}</tr></thead><tbody>{rows.map((row,i)=><tr key={i}>{row.map((value,j)=><td key={j}>{String(value)}</td>)}</tr>)}</tbody></table></div>:<div className="empty">No analytics rows were returned for this period.</div>}</section>
+              <section className="panel" style={{marginTop:18}}><div className="panel-head"><div><h2>Top videos</h2><p>Ranked by views for the selected period · up to 50 results</p></div></div>{videoAnalyticsReport?.rows?.length?<div style={{overflowX:"auto"}}><table className="data-table"><thead><tr>{(videoAnalyticsReport.columnHeaders||[]).map((header,i)=><th key={i}>{header.name}</th>)}</tr></thead><tbody>{videoAnalyticsReport.rows.map((row,i)=>{const videoIndex=(videoAnalyticsReport.columnHeaders||[]).findIndex(header=>header.name==="video");const videoId=String(row[videoIndex>=0?videoIndex:0]||"");return <tr key={i}>{row.map((value,j)=><td key={j}>{j===videoIndex?<a href={"https://www.youtube.com/watch?v="+encodeURIComponent(videoId)} target="_blank" rel="noreferrer">{videoId}</a>:String(value)}</td>)}</tr>;})}</tbody></table></div>:<div className="empty">No video-level analytics rows were returned for this period.</div>}</section></>;
           })()}
         </> : <div className="module"><div className="eyebrow">NOSHAABSTUDIO MODULE</div><h1>{titleText}</h1><p>Workspace preferences and integrations will be expanded in this section.</p><div className="preview">STORY LIBRARY · SCRIPT WRITER · BROWSER VOICE PREVIEW · STORYBOARD EXPORT AVAILABLE</div></div>}
         <footer>NOSHAABSTUDIO · YOUTUBE STORIES WORKSPACE <span>v0.4.0 · STORY PRODUCTION WORKSPACE</span></footer>
