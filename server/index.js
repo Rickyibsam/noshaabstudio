@@ -742,6 +742,7 @@ main{width:min(100%,680px);border:1px solid #665333;border-radius:22px;padding:3
       if (!["private","unlisted","public"].includes(privacyStatus)) return send(res,400,{error:"Invalid YouTube privacy setting."});
       const scheduledAt = body.scheduled_at ? new Date(body.scheduled_at) : null;
       if (scheduledAt && (!Number.isFinite(scheduledAt.getTime()) || scheduledAt.getTime() <= Date.now())) return send(res,400,{error:"Scheduled publish time must be in the future."});
+      if (scheduledAt && privacyStatus !== "public") return send(res,400,{error:"YouTube scheduled publishing requires Public visibility; YouTube keeps the upload private until the scheduled publish time."});
       const owned = await pool.query(
         `SELECT ma.id FROM public.media_assets ma
          JOIN public.stories s ON s.id=$2 AND s.workspace_id=ma.workspace_id
