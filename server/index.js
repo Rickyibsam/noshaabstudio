@@ -1,5 +1,5 @@
 import http from "node:http";
-import { randomBytes, createHash, createCipheriv, timingSafeEqual } from "node:crypto";
+import { randomBytes, createHash, createCipheriv, createDecipheriv, timingSafeEqual } from "node:crypto";
 import { Pool } from "pg";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 
@@ -154,6 +154,122 @@ function encryptCredentials(value) {
   const encrypted = Buffer.concat([cipher.update(JSON.stringify(value), "utf8"), cipher.final()]);
   return ["v1", iv.toString("base64url"), cipher.getAuthTag().toString("base64url"), encrypted.toString("base64url")].join(".");
 }
+function decryptCredentials(value) {
+  if (!/^[a-f0-9]{64}$/i.test(TOKEN_KEY)) throw new Error("Token encryption is not configured.");
+  const parts = String(value || "").split(".");
+  if (parts.length !== 4 || parts[0] !== "v1") throw new Error("Stored account credentials have an unsupported format.");
+  const decipher = createDecipheriv("aes-256-gcm", Buffer.from(TOKEN_KEY, "hex"), Buffer.from(parts[1], "base64url"));
+  decipher.setAuthTag(Buffer.from(parts[2], "base64url"));
+  const clear = Buffer.concat([decipher.update(Buffer.from(parts[3], "base64url")), decipher.final()]);
+  return JSON.parse(clear.toString("utf8"));
+}
+
+async function youtubeAccessToken(integration) {
+  const credentials = decryptCredentials(integration.credentials_encrypted);
+  const expiresAt = integration.token_expires_at ? new Date(integration.token_expires_at).getTime() : 0;
+  if (credentials.access_token && expiresAt > Date.now() + 60000) return credentials.access_token;
+  if (!credentials.refresh_token) throw new Error("This YouTube account has no refresh token. Reconnect the account and grant offline access.");
+  const cfg = oauthConfig("youtube");
+  if (!cfg) throw new Error("YouTube OAuth credentials are not configured on the API service.");
+  const response = await fetch(cfg.token, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      client_id: cfg.clientId,
+      client_secret: cfg.clientSecret,
+      refresh_token: credentials.refresh_token,
+      grant_type: "refresh_token"
+    }),
+    signal: AbortSignal.timeout(30000)
+  });
+  const tokens = await response.json().catch(() => ({}));
+  if (!response.ok || !tokens.access_token) throw new Error(tokens.error_description || "YouTube access token refresh failed. Reconnect the channel.");
+  const nextCredentials = { ...credentials, access_token: tokens.access_token, refresh_token: tokens.refresh_token || credentials.refresh_token };
+  const expiresIn = Math.max(60, Number(tokens.expires_in) || 3600);
+  await pool.query(
+    "UPDATE public.integrations SET credentials_encrypted=$2,token_expires_at=$3,last_verified_at=now(),updated_at=now() WHERE id=$1",
+    [integration.id, encryptCredentials(nextCredentials), new Date(Date.now() + expiresIn * 1000)]
+  );
+  return tokens.access_token;
+}
+
+async function uploadApprovedYouTubeReview(reviewId, workspaceId) {
+  const result = await pool.query(
+    `SELECT pr.*, ma.file_name, ma.mime_type, ma.file_size, ma.file_data,
+            i.id AS integration_id, i.credentials_encrypted, i.token_expires_at
+     FROM public.publish_reviews pr
+     JOIN public.media_assets ma ON ma.id=pr.media_asset_id AND ma.workspace_id=pr.workspace_id
+     JOIN public.integrations i ON i.id=pr.integration_id AND i.workspace_id=pr.workspace_id AND i.provider='youtube'
+     WHERE pr.id=$1 AND pr.workspace_id=$2 AND pr.status='approved'`,
+    [reviewId, workspaceId]
+  );
+  if (!result.rowCount) throw new Error("Approved publishing review, media asset, or YouTube account was not found.");
+  const review = result.rows[0];
+  if (!String(review.mime_type).startsWith("video/")) throw new Error("The selected media asset is not a video.");
+  if (Number(review.file_size) < 1 || Number(review.file_size) > 100 * 1024 * 1024) throw new Error("YouTube upload asset must be between 1 byte and 100 MB for this publishing path.");
+  const claim = await pool.query(
+    "UPDATE public.publish_reviews SET status='uploading',upload_attempts=upload_attempts+1,updated_at=now(),failure_reason=NULL WHERE id=$1 AND workspace_id=$2 AND status='approved' RETURNING id",
+    [reviewId, workspaceId]
+  );
+  if (!claim.rowCount) throw new Error("This publishing review is already being processed or is no longer approved.");
+  try {
+    const accessToken = await youtubeAccessToken({ id: review.integration_id, credentials_encrypted: review.credentials_encrypted, token_expires_at: review.token_expires_at });
+    const bytes = Buffer.isBuffer(review.file_data) ? review.file_data : Buffer.from(review.file_data);
+    const snippet = {
+      title: review.title,
+      description: review.description || "",
+      tags: Array.isArray(review.tags) ? review.tags : [],
+      ...(review.category_id ? { categoryId: review.category_id } : {})
+    };
+    const status = {
+      privacyStatus: review.scheduled_at ? "private" : review.privacy_status,
+      selfDeclaredMadeForKids: Boolean(review.made_for_kids),
+      ...(review.scheduled_at ? { publishAt: new Date(review.scheduled_at).toISOString() } : {})
+    };
+    const init = await fetch("https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + accessToken,
+        "Content-Type": "application/json; charset=UTF-8",
+        "X-Upload-Content-Type": review.mime_type,
+        "X-Upload-Content-Length": String(bytes.length)
+      },
+      body: JSON.stringify({ snippet, status }),
+      signal: AbortSignal.timeout(30000)
+    });
+    const uploadUrl = init.headers.get("location");
+    if (!init.ok || !uploadUrl) {
+      const detail = await init.text().catch(() => "");
+      throw new Error("YouTube upload session could not be created (" + init.status + "). " + detail.slice(0, 300));
+    }
+    const uploaded = await fetch(uploadUrl, {
+      method: "PUT",
+      headers: { "Content-Type": review.mime_type, "Content-Length": String(bytes.length) },
+      body: bytes,
+      signal: AbortSignal.timeout(180000)
+    });
+    const uploadedData = await uploaded.json().catch(() => ({}));
+    if (!uploaded.ok || !uploadedData.id) {
+      const detail = uploadedData?.error?.message || "YouTube did not confirm the uploaded video.";
+      throw new Error(detail);
+    }
+    const videoId = String(uploadedData.id);
+    const publishedUrl = "https://www.youtube.com/watch?v=" + encodeURIComponent(videoId);
+    await pool.query(
+      "UPDATE public.publish_reviews SET status='published',published_video_id=$3,published_url=$4,published_at=now(),updated_at=now(),failure_reason=NULL WHERE id=$1 AND workspace_id=$2 AND status='uploading'",
+      [reviewId, workspaceId, videoId, publishedUrl]
+    );
+    return { id: reviewId, status: "published", published_video_id: videoId, published_url: publishedUrl };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "YouTube upload failed.";
+    await pool.query(
+      "UPDATE public.publish_reviews SET status='failed',failure_reason=$3,updated_at=now() WHERE id=$1 AND workspace_id=$2 AND status='uploading'",
+      [reviewId, workspaceId, message.slice(0, 1000)]
+    );
+    throw error;
+  }
+}
+
 function oauthConfig(provider) {
   if (provider === "youtube") return process.env.YOUTUBE_CLIENT_ID && process.env.YOUTUBE_CLIENT_SECRET ? {
     clientId: process.env.YOUTUBE_CLIENT_ID, clientSecret: process.env.YOUTUBE_CLIENT_SECRET,
@@ -557,6 +673,78 @@ main{width:min(100%,680px);border:1px solid #665333;border-radius:22px;padding:3
         [workspace.id]
       );
       return send(res, 200, { integrations: result.rows });
+    }
+
+    if (req.method === "GET" && url.pathname === "/publishing/reviews") {
+      const result = await pool.query(
+        `SELECT pr.id,pr.story_id,s.title AS story_title,pr.media_asset_id,ma.file_name,ma.mime_type,
+                pr.integration_id,i.settings->>'account_name' AS account_name,pr.platform,pr.title,pr.description,
+                pr.tags,pr.category_id,pr.privacy_status,pr.made_for_kids,pr.scheduled_at,pr.status,
+                pr.approved_at,pr.published_video_id,pr.published_url,pr.failure_reason,pr.created_at,pr.updated_at
+         FROM public.publish_reviews pr
+         JOIN public.stories s ON s.id=pr.story_id AND s.workspace_id=pr.workspace_id
+         JOIN public.media_assets ma ON ma.id=pr.media_asset_id AND ma.workspace_id=pr.workspace_id
+         JOIN public.integrations i ON i.id=pr.integration_id AND i.workspace_id=pr.workspace_id
+         WHERE pr.workspace_id=$1 ORDER BY pr.created_at DESC LIMIT 100`,
+        [workspace.id]
+      );
+      return send(res,200,{reviews:result.rows});
+    }
+    if (req.method === "POST" && url.pathname === "/publishing/reviews") {
+      const body = await readBody(req);
+      const storyId = String(body.story_id || "");
+      const mediaAssetId = String(body.media_asset_id || "");
+      const integrationId = String(body.integration_id || "");
+      const title = String(body.title || "").trim().slice(0,100);
+      const description = String(body.description || "").slice(0,5000);
+      const tags = Array.isArray(body.tags) ? body.tags.map(tag=>String(tag).trim()).filter(Boolean).slice(0,30) : [];
+      if (!/^[0-9a-f-]{36}$/i.test(storyId) || !/^[0-9a-f-]{36}$/i.test(mediaAssetId) || !/^[0-9a-f-]{36}$/i.test(integrationId)) return send(res,400,{error:"A valid story, video asset, and connected YouTube account are required."});
+      if (!title) return send(res,400,{error:"A YouTube title is required."});
+      if (tags.some(tag=>tag.length>100) || tags.reduce((sum,tag)=>sum+tag.length,0)>500) return send(res,400,{error:"YouTube tags exceed the supported length."});
+      const privacyStatus = String(body.privacy_status || "private");
+      if (!["private","unlisted","public"].includes(privacyStatus)) return send(res,400,{error:"Invalid YouTube privacy setting."});
+      const scheduledAt = body.scheduled_at ? new Date(body.scheduled_at) : null;
+      if (scheduledAt && (!Number.isFinite(scheduledAt.getTime()) || scheduledAt.getTime() <= Date.now())) return send(res,400,{error:"Scheduled publish time must be in the future."});
+      const owned = await pool.query(
+        `SELECT ma.id FROM public.media_assets ma
+         JOIN public.stories s ON s.id=$2 AND s.workspace_id=ma.workspace_id
+         JOIN public.integrations i ON i.id=$3 AND i.workspace_id=ma.workspace_id AND i.provider='youtube' AND i.status='connected'
+         WHERE ma.id=$1 AND ma.workspace_id=$4 AND ma.mime_type IN ('video/mp4','video/webm')`,
+        [mediaAssetId,storyId,integrationId,workspace.id]
+      );
+      if (!owned.rowCount) return send(res,404,{error:"The video, story, or connected YouTube account was not found in this workspace."});
+      const created = await pool.query(
+        `INSERT INTO public.publish_reviews(workspace_id,story_id,media_asset_id,integration_id,title,description,tags,category_id,privacy_status,made_for_kids,scheduled_at)
+         VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11)
+         RETURNING id,story_id,media_asset_id,integration_id,title,description,tags,category_id,privacy_status,made_for_kids,scheduled_at,status,created_at`,
+        [workspace.id,storyId,mediaAssetId,integrationId,title,description,JSON.stringify(tags),body.category_id?String(body.category_id).slice(0,10):null,privacyStatus,Boolean(body.made_for_kids),scheduledAt]
+      );
+      return send(res,201,{review:created.rows[0]});
+    }
+    const publishReviewMatch = url.pathname.match(/^\\/publishing\\/reviews\\/([0-9a-f-]{36})\\/(approve|reject)$/i);
+    if (publishReviewMatch && req.method === "POST") {
+      const membership = await pool.query("SELECT role FROM public.workspace_members WHERE workspace_id=$1 AND user_id=$2",[workspace.id,userId]);
+      if (!membership.rowCount || membership.rows[0].role !== "owner") return send(res,403,{error:"Only a workspace owner can approve or reject a publishing review."});
+      const reviewId = publishReviewMatch[1];
+      if (publishReviewMatch[2] === "reject") {
+        const rejected = await pool.query(
+          "UPDATE public.publish_reviews SET status='rejected',updated_at=now() WHERE id=$1 AND workspace_id=$2 AND status='pending_review' RETURNING id,status",
+          [reviewId,workspace.id]
+        );
+        return rejected.rowCount ? send(res,200,{review:rejected.rows[0]}) : send(res,409,{error:"Only a pending review can be rejected."});
+      }
+      const approved = await pool.query(
+        "UPDATE public.publish_reviews SET status='approved',approved_by=$3,approved_at=now(),updated_at=now() WHERE id=$1 AND workspace_id=$2 AND status IN ('pending_review','failed') RETURNING id",
+        [reviewId,workspace.id,userId]
+      );
+      if (!approved.rowCount) return send(res,409,{error:"Only a pending or failed review can be approved."});
+      try {
+        const published = await uploadApprovedYouTubeReview(reviewId,workspace.id);
+        return send(res,200,{review:published});
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "YouTube upload failed.";
+        return send(res,502,{error:message,review_id:reviewId,status:"failed"});
+      }
     }
     if (req.method === "GET" && url.pathname === "/stories") {
       const result = await pool.query("SELECT id,title,language,status,script_json,created_at,updated_at FROM public.stories WHERE workspace_id=$1 ORDER BY updated_at DESC", [workspace.id]);
