@@ -65,3 +65,8 @@ test("AI metadata generation is available behind the authenticated API", () => {
   assert.ok(server.includes("async function generateYouTubeMetadata(body)"));
   assert.ok(server.includes("Return valid JSON only."));
 });
+
+test("analytics requests use documented user activity and engagement metrics", () => {
+  assert.ok(server.includes("views,engagedViews,estimatedMinutesWatched,averageViewDuration,averageViewPercentage,likes,comments,shares,subscribersGained,subscribersLost"));
+  assert.ok(!server.includes("impressionsClickThroughRate"));
+});
