@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { createStory, deleteStory as deleteCloudStory, generateScript, getStories, updateStory, getConnectedAccounts, startSocialConnection, getKaggleConnectionStatus, getProductionJobs, createProductionJob, cancelProductionJob, getMediaAssets, downloadMediaAsset, getPublishReviews, createPublishReview, approvePublishReview, rejectPublishReview, type ProductionJob, type MediaAsset, type PublishReview } from "./storyApi";
+import { createStory, deleteStory as deleteCloudStory, generateScript, getStories, updateStory, getConnectedAccounts, startSocialConnection, getKaggleConnectionStatus, getProductionJobs, createProductionJob, cancelProductionJob, getMediaAssets, downloadMediaAsset, getPublishReviews, createPublishReview, approvePublishReview, rejectPublishReview, getYouTubeAnalytics, type YouTubeAnalyticsReport, type ProductionJob, type MediaAsset, type PublishReview } from "./storyApi";
 import { Activity, BookOpen, Clapperboard, Film, Headphones, Lightbulb, Plus, Search, Settings, Youtube, Languages, X, Pencil, Trash2, Save, FilePenLine } from "lucide-react";
 
 type Story = { id: string | number; title: string; language: string; status: string; date: string; script: string; updatedAt: number };
@@ -157,6 +157,12 @@ export default function App() {
   const [publishBusyId,setPublishBusyId] = useState("");
   const [publishError,setPublishError] = useState("");
   const [publishMessage,setPublishMessage] = useState("");
+  const [analyticsIntegrationId,setAnalyticsIntegrationId] = useState("");
+  const [analyticsStartDate,setAnalyticsStartDate] = useState(()=>new Date(Date.now()-29*86400000).toISOString().slice(0,10));
+  const [analyticsEndDate,setAnalyticsEndDate] = useState(()=>new Date().toISOString().slice(0,10));
+  const [analyticsReport,setAnalyticsReport] = useState<YouTubeAnalyticsReport|null>(null);
+  const [analyticsLoading,setAnalyticsLoading] = useState(false);
+  const [analyticsError,setAnalyticsError] = useState("");
   const [kaggleStatus,setKaggleStatus] = useState<{configured:boolean;connected:boolean;status:string;checkedAt?:string}|null>(null);
   const [kaggleLoading,setKaggleLoading] = useState(false);
   const [kaggleError,setKaggleError] = useState("");
@@ -189,6 +195,27 @@ export default function App() {
       .finally(() => { if (mounted) setPublishLoading(false); });
     return () => { mounted = false; };
   }, [active]);
+  useEffect(() => {
+    if (active !== "analytics") return;
+    let mounted = true;
+    setAnalyticsLoading(true);
+    setAnalyticsError("");
+    getConnectedAccounts().then(async accounts => {
+      if (!mounted) return;
+      setConnectedAccounts(accounts);
+      const chosen = accounts.find(account=>account.provider==="youtube"&&account.status==="connected");
+      if (!chosen) { setAnalyticsError("Connect a YouTube channel in Settings to view channel analytics."); setAnalyticsReport(null); return; }
+      setAnalyticsIntegrationId(current=>current||chosen.id);
+      try {
+        const report = await getYouTubeAnalytics(chosen.id,analyticsStartDate,analyticsEndDate);
+        if (mounted) setAnalyticsReport(report);
+      } catch (error) {
+        if (mounted) setAnalyticsError(error instanceof Error?error.message:"Unable to load YouTube analytics.");
+      }
+    }).catch(error=>{if(mounted)setAnalyticsError(error instanceof Error?error.message:"Unable to load connected YouTube channels.");})
+      .finally(()=>{if(mounted)setAnalyticsLoading(false);});
+    return ()=>{mounted=false;};
+  },[active]);
   useEffect(() => {
     if (active !== "settings") return;
     let mounted = true;
@@ -462,6 +489,13 @@ export default function App() {
       setPublishError(error instanceof Error ? error.message : "Unable to reject this request.");
     } finally { setPublishBusyId(""); }
   };
+  const loadAnalyticsReport = async () => {
+    if (!analyticsIntegrationId) { setAnalyticsError("Select a connected YouTube channel."); return; }
+    setAnalyticsLoading(true); setAnalyticsError("");
+    try { setAnalyticsReport(await getYouTubeAnalytics(analyticsIntegrationId,analyticsStartDate,analyticsEndDate)); }
+    catch(error) { setAnalyticsError(error instanceof Error?error.message:"Unable to load YouTube analytics."); }
+    finally { setAnalyticsLoading(false); }
+  };
   const connectSocialAccount = async (provider:"youtube"|"facebook"|"instagram"|"bilibili"|"tiktok") => {
     setConnectingPlatform(provider);
     setConnectionMessage("");
@@ -667,7 +701,32 @@ export default function App() {
               {review.status==="failed"&&<button className="secondary" onClick={()=>approvePublishingReview(review.id)} disabled={!!publishBusyId}>{publishBusyId===review.id?"Retrying…":"Review & retry upload"}</button>}
             </div>)}</div>:<div className="empty"><Youtube size={32}/><b>No publishing requests yet.</b><small>Generate a video, select it above, and submit it for your review.</small></div>}
           </section>
-        </> : <div className="module"><div className="eyebrow">NOSHAABSTUDIO MODULE</div><h1>{titleText}</h1><p>{active==="analytics"?"Channel analytics will appear after secure YouTube Analytics API access is implemented.":"Workspace preferences and integrations will be expanded in this section."}</p><div className="preview">STORY LIBRARY · SCRIPT WRITER · BROWSER VOICE PREVIEW · STORYBOARD EXPORT AVAILABLE</div></div>}
+        </> : active==="analytics" ? <>
+          <div className="page-head"><div><div className="eyebrow">CHANNEL PERFORMANCE</div><h1>YouTube Analytics</h1><p className="page-subtitle">Review daily channel performance and use the results to improve future content. Metrics reflect the authorized channel and YouTube's reporting availability.</p></div></div>
+          {analyticsError&&<div className="writer-error" role="alert">{analyticsError}</div>}
+          <section className="panel">
+            <div className="panel-head"><div><h2>Report filters</h2><p>Select a connected channel and reporting period.</p></div></div>
+            <label>YouTube channel</label>
+            <select className="field" value={analyticsIntegrationId} onChange={e=>setAnalyticsIntegrationId(e.target.value)}>
+              <option value="">Select YouTube channel…</option>
+              {connectedAccounts.filter(account=>account.provider==="youtube"&&account.status==="connected").map(account=><option key={account.id} value={account.id}>{account.channel_title||account.account_name||account.external_account_id}</option>)}
+            </select>
+            <div className="studio-actions" style={{flexWrap:"wrap"}}>
+              <label style={{flex:1,minWidth:180}}>Start date<input className="field" type="date" value={analyticsStartDate} onChange={e=>setAnalyticsStartDate(e.target.value)}/></label>
+              <label style={{flex:1,minWidth:180}}>End date<input className="field" type="date" value={analyticsEndDate} onChange={e=>setAnalyticsEndDate(e.target.value)}/></label>
+              <button className="primary" onClick={loadAnalyticsReport} disabled={analyticsLoading||!analyticsIntegrationId}>{analyticsLoading?"Loading…":"Load analytics"}</button>
+            </div>
+          </section>
+          {analyticsReport&&(()=>{
+            const headers=analyticsReport.columnHeaders||[];
+            const rows=analyticsReport.rows||[];
+            const index=(name:string)=>headers.findIndex(header=>header.name===name);
+            const total=(name:string)=>{const i=index(name);return i<0?"Not available":rows.reduce((sum,row)=>sum+Number(row[i]||0),0).toLocaleString();};
+            const avg=(name:string)=>{const i=index(name);if(i<0||!rows.length)return "Not available";return Math.round(rows.reduce((sum,row)=>sum+Number(row[i]||0),0)/rows.length).toLocaleString();};
+            return <><section className="stats"><Stat icon={Activity} label="Views" value={total("views")} note="Selected reporting period"/><Stat icon={Activity} label="Watch minutes" value={total("estimatedMinutesWatched")} note="Estimated minutes watched"/><Stat icon={Activity} label="Average view duration" value={avg("averageViewDuration")+" sec"} note="Daily average of returned values"/><Stat icon={Youtube} label="Net subscribers" value={String(Number(total("subscribersGained")==="Not available"?0:total("subscribersGained"))-Number(total("subscribersLost")==="Not available"?0:total("subscribersLost")))} note="Gained minus lost"/></section>
+              <section className="panel"><div className="panel-head"><div><h2>Daily performance</h2><p>{rows.length} reporting days returned by YouTube</p></div></div>{rows.length?<div style={{overflowX:"auto"}}><table className="data-table"><thead><tr>{headers.map((header,i)=><th key={i}>{header.name}</th>)}</tr></thead><tbody>{rows.map((row,i)=><tr key={i}>{row.map((value,j)=><td key={j}>{String(value)}</td>)}</tr>)}</tbody></table></div>:<div className="empty">No analytics rows were returned for this period.</div>}</section></>;
+          })()}
+        </> : <div className="module"><div className="eyebrow">NOSHAABSTUDIO MODULE</div><h1>{titleText}</h1><p>Workspace preferences and integrations will be expanded in this section.</p><div className="preview">STORY LIBRARY · SCRIPT WRITER · BROWSER VOICE PREVIEW · STORYBOARD EXPORT AVAILABLE</div></div>}
         <footer>NOSHAABSTUDIO · YOUTUBE STORIES WORKSPACE <span>v0.4.0 · STORY PRODUCTION WORKSPACE</span></footer>
       </div>
     </main>
