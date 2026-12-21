@@ -89,41 +89,50 @@ class StudioWorker:
         )
 
     def scene_prompts(self, job: dict) -> list[str]:
-        """Turn a story script into a short sequence of distinct cinematic shots."""
+        """Build a distinct storyboard sized to the estimated narration duration."""
         script = self.script_text(job)
         title = str(job.get("title") or "Original story")[:140]
         language = str(job.get("language") or "en")
-        headings = list(re.finditer(r"(?im)^\s*SCENE\s+\d+[^\n]*", script))
-        chunks: list[str] = []
-        if len(headings) >= 2:
-            for index, match in enumerate(headings[:4]):
-                end = headings[index + 1].start() if index + 1 < len(headings) else len(script)
-                block = script[match.start():end].strip()
-                chunks.append(block[:900])
+        headings = list(re.finditer(r"(?im)^\\s*SCENE\\s+\\d+[^\\n]*", script))
+        sentences = [s.strip() for s in re.split(r"(?<=[.!?؟])\\s+|\\n+", script) if len(s.strip()) > 12]
+        if not sentences:
+            sentences = [script.strip() or title]
+
+        # A 49-frame clip at 16 fps is about 3.06 seconds. Plan enough
+        # unique shots for the narration; never duplicate three prompts to
+        # pretend a short prototype is a documentary.
+        estimated_seconds = max(3.1, len(script.split()) / 2.35)
+        requested = max(1, int((estimated_seconds + 3.05) // (49 / 16)))
+        minimum = 15 if job.get("job_type") == "shorts" else (20 if job.get("job_type") == "long_video" else 1)
+        max_scenes = max(1, min(180, int(os.getenv("NOSHAAB_MAX_SCENES", "96"))))
+        target = min(max(minimum, requested), max_scenes)
+        target = min(target, len(headings) if len(headings) >= target else len(sentences))
+        if requested > max_scenes:
+            print(f"Storyboard capped at {max_scenes} scenes; final export will fail safely if visuals do not cover narration.")
+
+        source_chunks: list[str] = []
+        if len(headings) >= target and target > 1:
+            for index, match in enumerate(headings[:target]):
+                finish = headings[index + 1].start() if index + 1 < len(headings) else len(script)
+                source_chunks.append(script[match.start():finish].strip()[:900])
         else:
-            paragraphs = [p.strip() for p in re.split(r"\n\s*\n", script) if len(p.strip()) > 80]
-            if len(paragraphs) >= 2:
-                chunks = paragraphs[:3]
-            else:
-                sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", script) if s.strip()]
-                groups = max(1, min(3, len(sentences)))
-                chunks = [" ".join(sentences[i::groups])[:900] for i in range(groups)]
-        if not chunks:
-            chunks = [script[:900] or title]
-        target = 1 if job.get("job_type") == "visuals" else (4 if job.get("job_type") == "long_video" else 3)
-        if len(chunks) < target:
-            chunks = [chunks[i % len(chunks)] for i in range(target)]
+            for index in range(target):
+                begin = round(index * len(sentences) / target)
+                finish = round((index + 1) * len(sentences) / target)
+                source_chunks.append(" ".join(sentences[begin:finish])[:900])
+        if not source_chunks:
+            source_chunks = [script[:900] or title]
+
         return [
             (
-                f"Shot {i + 1} of a connected cinematic animated film, story title: {title}. "
-                f"Visual direction for this shot: {chunk}. "
-                "Maintain the same character designs, clothing, age, facial features and color palette "
-                "across every shot. Show visible character action and emotion, not a still image. "
-                "Use cinematic 3D animation, expressive faces, detailed environment, motivated camera "
-                "movement, dramatic but natural lighting, coherent anatomy and film-quality composition. "
-                f"Story language metadata: {language}. No text, subtitles, logos or watermark."
+                f"Shot {i + 1} of a connected cinematic film, story title: {title}. "
+                f"Visual direction: {chunk}. Maintain consistent character designs, clothing, "
+                "age, facial features and color palette across the sequence. Show visible action "
+                "and emotion, not a still image. Cinematic 3D animation, detailed environment, "
+                "motivated camera movement, natural lighting, coherent anatomy, film-quality "
+                f"composition. Story language: {language}. No text, subtitles, logos or watermark."
             )
-            for i, chunk in enumerate(chunks[:target])
+            for i, chunk in enumerate(source_chunks)
         ]
 
     def generate_video(self, job: dict, output_dir: Path) -> tuple[Path, str]:
@@ -231,7 +240,7 @@ class StudioWorker:
             subprocess.run(["apt-get", "update", "-qq"], check=True)
             subprocess.run(["apt-get", "install", "-y", "-qq", "espeak-ng", "ffmpeg"], check=True)
         language = str(job.get("language") or "en").lower()
-        voice = "ur" if language == "ur" else "en"
+        voice = "ur" if language in {"ur", "urdu"} else "en"
         safe_id = re.sub(r"[^a-zA-Z0-9_-]", "", str(job["id"]))
         wav = output_dir / f"{safe_id}.wav"
         mp3 = output_dir / f"{safe_id}.mp3"
@@ -241,6 +250,66 @@ class StudioWorker:
         if not mp3.exists() or mp3.stat().st_size < 512:
             raise RuntimeError("Voice synthesis did not produce a valid audio file.")
         return mp3
+
+    def generate_subtitles(self, audio_path: Path, output_dir: Path, language: str) -> Path:
+        """Transcribe narration into timestamped SRT captions with Whisper."""
+        try:
+            import torch
+            import whisper
+        except ImportError:
+            subprocess.run([sys.executable, "-m", "pip", "install", "-q", "openai-whisper"], check=True)
+            import torch
+            import whisper
+        model_name = os.getenv("NOSHAAB_WHISPER_MODEL", "tiny")
+        model = whisper.load_model(model_name, device="cuda" if torch.cuda.is_available() else "cpu")
+        normalized = language.lower()
+        language_code = "ur" if normalized in {"ur", "urdu"} else ("en" if normalized in {"en", "english"} else None)
+        result = model.transcribe(str(audio_path), language=language_code, fp16=torch.cuda.is_available())
+        segments = result.get("segments") or []
+        if not segments:
+            raise RuntimeError("Whisper could not create timed subtitle segments.")
+        def stamp(seconds: float) -> str:
+            milliseconds = max(0, int(seconds * 1000))
+            hours, remainder = divmod(milliseconds, 3_600_000)
+            minutes, remainder = divmod(remainder, 60_000)
+            whole_seconds, millis = divmod(remainder, 1000)
+            return f"{hours:02d}:{minutes:02d}:{whole_seconds:02d},{millis:03d}"
+        safe_id = re.sub(r"[^a-zA-Z0-9_-]", "", str(audio_path.stem))
+        output = output_dir / f"{safe_id}.srt"
+        lines = []
+        for index, segment in enumerate(segments, start=1):
+            caption = re.sub(r"\\s+", " ", str(segment.get("text") or "")).strip()
+            if caption:
+                lines.extend([str(index), f"{stamp(float(segment['start']))} --> {stamp(float(segment['end']))}", caption, ""])
+        if not lines:
+            raise RuntimeError("Whisper returned no readable subtitle text.")
+        output.write_text("\\n".join(lines), encoding="utf-8")
+        del model
+        return output
+
+    def render_final_media(self, job: dict, raw_video: Path, output_dir: Path) -> Path:
+        """Add narration, Whisper captions and an explicitly supplied licensed music bed."""
+        from media_pipeline import assemble_narrated_video, write_manifest
+        language = str(job.get("language") or "en")
+        self.progress(job["id"], "running", 90)
+        narration = self.generate_voice(job, output_dir)
+        subtitles = self.generate_subtitles(narration, output_dir, language)
+        configured_music = os.getenv("NOSHAAB_MUSIC_PATH", "").strip()
+        music = Path(configured_music) if configured_music else None
+        if music and not music.is_file():
+            raise RuntimeError("NOSHAAB_MUSIC_PATH is set but the licensed music file was not found.")
+        final_path = output_dir / f"{raw_video.stem}_final.mp4"
+        report = assemble_narrated_video(
+            raw_video, narration, final_path, subtitles_path=subtitles,
+            music_path=music, music_volume=float(os.getenv("NOSHAAB_MUSIC_VOLUME", "0.12")),
+        )
+        write_manifest(final_path, report, format_name=str(job.get("job_type") or "video"), language=language)
+        print("Final media validation:", json.dumps(report))
+        if music:
+            print("Background music bed applied from configured licensed asset.")
+        else:
+            print("No music bed configured; final export contains narration and subtitles only.")
+        return final_path
 
     def generate_thumbnail(self, job: dict, output_dir: Path) -> Path:
         from PIL import Image, ImageDraw, ImageFont
@@ -287,9 +356,13 @@ class StudioWorker:
             if kind not in SUPPORTED:
                 raise RuntimeError("This worker does not support this job type.")
             if kind in {"visuals", "long_video", "shorts"}:
-                output, gpu = self.generate_video(job, output_dir)
-                mime = "video/mp4"
+                raw_video, gpu = self.generate_video(job, output_dir)
                 print(f"Video generated on {gpu}")
+                if kind in {"long_video", "shorts"}:
+                    output = self.render_final_media(job, raw_video, output_dir)
+                else:
+                    output = raw_video
+                mime = "video/mp4"
             elif kind == "voice":
                 output = self.generate_voice(job, output_dir)
                 mime = "audio/mpeg"
