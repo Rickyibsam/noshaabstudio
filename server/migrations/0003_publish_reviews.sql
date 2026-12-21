@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS public.publish_reviews (
   tags jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(tags) = 'array'),
   category_id text,
   privacy_status text NOT NULL DEFAULT 'private' CHECK (privacy_status IN ('private','unlisted','public')),
+  made_for_kids boolean NOT NULL DEFAULT false,
   scheduled_at timestamptz,
   status text NOT NULL DEFAULT 'pending_review'
     CHECK (status IN ('pending_review','approved','rejected','uploading','published','failed')),
