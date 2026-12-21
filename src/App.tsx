@@ -276,7 +276,7 @@ export default function App() {
     let musicOscillators: OscillatorNode[] = [];
     let recorder: MediaRecorder | null = null;
     try {
-      const scenes = (videoScenes.length ? videoScenes : selectedVideoStory.script.split(/(?<=[.!?؟])\\s+/).map(s=>s.trim()).filter(Boolean)).slice(0,12);
+      const scenes = (videoScenes.length ? videoScenes : selectedVideoStory.script.split(/(?<=[.!?؟])\s+/).map(s=>s.trim()).filter(Boolean)).slice(0,12);
       if (!scenes.length) throw new Error("Add script text before rendering a video.");
       const canvas = document.createElement("canvas"); canvas.width=1280; canvas.height=720;
       const ctx = canvas.getContext("2d");
@@ -291,7 +291,7 @@ export default function App() {
         ctx.fillStyle="#f4eee3";ctx.font="700 46px Arial";
         const title=selectedVideoStory.title.slice(0,64);ctx.fillText(title,82,205);
         ctx.fillStyle="#d8d5cf";ctx.font="28px Arial";
-        const words=scene.replace(/\\s+/g," ").trim().split(" ");let line="",y=290;
+        const words=scene.replace(/\s+/g," ").trim().split(" ");let line="",y=290;
         for(const word of words){const test=line?line+" "+word:word;if(ctx.measureText(test).width>1050){ctx.fillText(line,82,y);line=word;y+=43;if(y>520)break;}else line=test;}
         if(line&&y<=540)ctx.fillText(line,82,y);
         ctx.fillStyle="rgba(255,255,255,.18)";ctx.fillRect(82,600,1116,5);
