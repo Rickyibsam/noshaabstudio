@@ -15,7 +15,7 @@
 - YouTube OAuth callback can store multiple channel accounts with encrypted credentials when server-side OAuth credentials and token encryption are configured.
 - Meta Facebook/Instagram OAuth foundation and TikTok basic profile OAuth foundation exist. Bilibili is explicitly blocked pending approved Open Platform credentials.
 - Wan 2.1 Colab worker integration exists, but is disabled by default. Live GPU inference and full production upload have not been verified.
-- The Kaggle worker already renders multi-shot sequences (3 shots for Shorts, 4 for long-form, and 1 for visuals) and concatenates them into an MP4. The backend worker claim list was missing the supported `visuals`, `voice`, and `thumbnail` types; PR #18 expands it. Narration is generated as a separate audio asset and is not yet mixed into the video; music/SFX integration and an always-on worker remain incomplete.
+- The Kaggle worker already renders multi-shot sequences (3 shots for Shorts, 4 for long-form, and 1 for visuals) and concatenates them into an MP4. Each shot is currently 49 frames at 16 fps, so these are short prototypes (about 9 seconds for Shorts and 12 seconds for long-form), not production-length videos. The backend worker claim list was missing the supported `visuals`, `voice`, and `thumbnail` types; PR #18 expands it. Narration is generated as a separate audio asset and is not yet mixed into the video; subtitles, music/SFX integration, production-length scene planning, and an always-on worker remain incomplete.
 - The Publisher and Analytics screens are still placeholders. No complete YouTube upload, scheduling, or analytics-report workflow is currently implemented.
 - Current YouTube OAuth scopes include `youtube.readonly` and `youtube.upload`; analytics-specific access and reporting are not implemented.
 - An open browser-playback CI PR exists (#11); it must be reconciled with current main before merging. Do not assume it is merged or that its tests passed.
@@ -54,7 +54,7 @@
 - Test with a private/unlisted test video and a dedicated authorized channel before enabling public publishing.
 
 ### D. Analytics and growth intelligence
-- Add the required YouTube Analytics API scopes and consent flow.
+- Add the required YouTube Analytics API scopes and consent flow. The current branch adds daily channel metrics for views, engaged views, watch time, average view duration/percentage, likes, comments, shares, and subscriber changes; data may lag and some reports can be limited.
 - Collect views, watch time, average view duration, impressions/CTR where available, traffic sources, geography, subscriber changes, and Shorts metrics where supported.
 - Clearly distinguish unavailable metrics from zero values.
 - Generate topic, retention, title, thumbnail, and publishing-time recommendations; never promise virality.
