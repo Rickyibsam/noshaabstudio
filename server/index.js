@@ -772,6 +772,23 @@ main{width:min(100%,680px);border:1px solid #665333;border-radius:22px;padding:3
           if (response.status===403) return send(res,403,{error:"YouTube Analytics access is not approved for this channel. Reconnect it and grant YouTube Analytics read-only permission."});
           return send(res,502,{error:detail.slice(0,500)});
         }
+        if (reportType === "videos" && Array.isArray(report.rows) && report.rows.length) {
+          const videoColumn = (report.columnHeaders || []).findIndex(header=>header.name==="video");
+          const videoIds = [...new Set(report.rows.map(row=>String(row[videoColumn>=0?videoColumn:0]||"")).filter(Boolean))].slice(0,50);
+          if (videoIds.length) {
+            const detailUrl = new URL("https://www.googleapis.com/youtube/v3/videos");
+            detailUrl.search = new URLSearchParams({part:"snippet",id:videoIds.join(",")}).toString();
+            const detailsResponse = await fetch(detailUrl,{headers:{Authorization:"Bearer "+accessToken},signal:AbortSignal.timeout(30000)});
+            const details = await detailsResponse.json().catch(()=>({}));
+            if (detailsResponse.ok) {
+              report.videoDetails = (details.items || []).map(item=>({
+                id:item.id,
+                title:item.snippet?.title || item.id,
+                thumbnail:item.snippet?.thumbnails?.medium?.url || item.snippet?.thumbnails?.default?.url || null
+              }));
+            }
+          }
+        }
         return send(res,200,{analytics:report});
       } catch (error) {
         return send(res,502,{error:error instanceof Error?error.message:"Unable to retrieve YouTube analytics."});
