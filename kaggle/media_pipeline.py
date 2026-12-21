@@ -23,7 +23,7 @@ def _ffmpeg() -> str:
     return binary
 
 
-def probe_media(path: Path) -> dict[str, Any]:
+def probe_media(path: Path, require_video: bool = True) -> dict[str, Any]:
     ffprobe = shutil.which("ffprobe")
     if not ffprobe:
         raise MediaPipelineError("ffprobe is required to validate exported media.")
@@ -38,13 +38,13 @@ def probe_media(path: Path) -> dict[str, Any]:
     streams = data.get("streams", [])
     video = next((s for s in streams if s.get("codec_type") == "video"), None)
     audio = next((s for s in streams if s.get("codec_type") == "audio"), None)
-    if not video:
+    if require_video and not video:
         raise MediaPipelineError("The render has no video stream.")
     return {
         "duration": float(data.get("format", {}).get("duration") or 0),
-        "width": int(video.get("width") or 0),
-        "height": int(video.get("height") or 0),
-        "video_codec": video.get("codec_name"),
+        "width": int((video or {}).get("width") or 0),
+        "height": int((video or {}).get("height") or 0),
+        "video_codec": (video or {}).get("codec_name"),
         "audio_codec": audio.get("codec_name") if audio else None,
         "has_audio": audio is not None,
     }
@@ -65,7 +65,7 @@ def assemble_narrated_video(
     """
     ffmpeg = _ffmpeg()
     video = probe_media(video_path)
-    narration = probe_media(narration_path)
+    narration = probe_media(narration_path, require_video=False)
     if not narration.get("has_audio"):
         raise MediaPipelineError("Narration asset contains no audio stream.")
     if video["duration"] <= 0 or narration["duration"] <= 0:
