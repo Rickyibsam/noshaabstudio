@@ -131,6 +131,19 @@ export async function getMediaAssets(): Promise<MediaAsset[]> {
   const result = await requestFrom<{media:MediaAsset[]}>(backendApiUrl, "media");
   return result?.media ?? [];
 }
+export type YouTubeAnalyticsReport = {
+  columnHeaders?: Array<{name:string;columnType?:string;dataType?:string}>;
+  rows?: Array<Array<string|number>>;
+  kind?: string;
+  [key:string]: unknown;
+};
+export async function getYouTubeAnalytics(integrationId:string,startDate:string,endDate:string):Promise<YouTubeAnalyticsReport>{
+  const params=new URLSearchParams({integration_id:integrationId,start_date:startDate,end_date:endDate});
+  const result=await requestFrom<{analytics:YouTubeAnalyticsReport}>(backendApiUrl,"analytics/youtube?"+params.toString());
+  if(!result?.analytics) throw new Error("YouTube Analytics returned no report.");
+  return result.analytics;
+}
+
 export type PublishReview = {
   id: string;
   story_id: string;
