@@ -54,3 +54,8 @@ test("Google OAuth scopes use the required space delimiter", () => {
 test("scheduled YouTube publishing requires public visibility", () => {
   assert.ok(server.includes('scheduledAt && privacyStatus !== "public"'));
 });
+
+test("reconnecting YouTube preserves an existing refresh token when Google omits a new one", () => {
+  assert.ok(server.includes("tokens.refresh_token || null"));
+  assert.ok(server.includes("decryptCredentials(existing.rows[0].credentials_encrypted).refresh_token"));
+});
