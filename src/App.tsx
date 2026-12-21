@@ -718,7 +718,7 @@ export default function App() {
             </div>)}</div>:<div className="empty"><Youtube size={32}/><b>No publishing requests yet.</b><small>Generate a video, select it above, and submit it for your review.</small></div>}
           </section>
         </> : active==="analytics" ? <>
-          <div className="page-head"><div><div className="eyebrow">CHANNEL PERFORMANCE</div><h1>YouTube Analytics</h1><p className="page-subtitle">Review daily channel performance and use the results to improve future content. Metrics reflect the authorized channel and YouTube's reporting availability.</p></div></div>
+          <div className="page-head"><div><div className="eyebrow">CHANNEL PERFORMANCE</div><h1>YouTube Analytics</h1><p className="page-subtitle">Review daily channel performance and use the results to improve future content. YouTube Analytics data can lag by 48–72 hours and some metrics may be unavailable for smaller channels.</p></div></div>
           {analyticsError&&<div className="writer-error" role="alert">{analyticsError}</div>}
           <section className="panel">
             <div className="panel-head"><div><h2>Report filters</h2><p>Select a connected channel and reporting period.</p></div></div>
