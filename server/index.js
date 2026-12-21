@@ -709,7 +709,7 @@ main{width:min(100%,680px);border:1px solid #665333;border-radius:22px;padding:3
         `SELECT ma.id FROM public.media_assets ma
          JOIN public.stories s ON s.id=$2 AND s.workspace_id=ma.workspace_id
          JOIN public.integrations i ON i.id=$3 AND i.workspace_id=ma.workspace_id AND i.provider='youtube' AND i.status='connected'
-         WHERE ma.id=$1 AND ma.workspace_id=$4 AND ma.mime_type IN ('video/mp4','video/webm')`,
+         WHERE ma.id=$1 AND ma.story_id=$2 AND ma.workspace_id=$4 AND ma.mime_type IN ('video/mp4','video/webm')`,
         [mediaAssetId,storyId,integrationId,workspace.id]
       );
       if (!owned.rowCount) return send(res,404,{error:"The video, story, or connected YouTube account was not found in this workspace."});
@@ -721,7 +721,7 @@ main{width:min(100%,680px);border:1px solid #665333;border-radius:22px;padding:3
       );
       return send(res,201,{review:created.rows[0]});
     }
-    const publishReviewMatch = url.pathname.match(/^\\/publishing\\/reviews\\/([0-9a-f-]{36})\\/(approve|reject)$/i);
+    const publishReviewMatch = url.pathname.match(/^\/publishing\/reviews\/([0-9a-f-]{36})\/(approve|reject)$/i);
     if (publishReviewMatch && req.method === "POST") {
       const membership = await pool.query("SELECT role FROM public.workspace_members WHERE workspace_id=$1 AND user_id=$2",[workspace.id,userId]);
       if (!membership.rowCount || membership.rows[0].role !== "owner") return send(res,403,{error:"Only a workspace owner can approve or reject a publishing review."});
