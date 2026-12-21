@@ -556,7 +556,7 @@ main{width:min(100%,680px);border:1px solid #665333;border-radius:22px;padding:3
             FROM next_job n, public.stories s
             WHERE j.id=n.id AND s.id=j.story_id
             RETURNING j.id,j.story_id,j.job_type,j.status,j.progress,s.title,s.language,s.script_json`,
-            [["shorts","long_video"]]
+            [["shorts","long_video","visuals","voice","thumbnail"]]
           );
           await client.query("COMMIT");
           if (!claimed.rowCount) return send(res,200,{job:null,message:"No supported queued jobs."});
