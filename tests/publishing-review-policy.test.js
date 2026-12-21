@@ -59,3 +59,9 @@ test("reconnecting YouTube preserves an existing refresh token when Google omits
   assert.ok(server.includes("tokens.refresh_token || null"));
   assert.ok(server.includes("decryptCredentials(existing.rows[0].credentials_encrypted).refresh_token"));
 });
+
+test("AI metadata generation is available behind the authenticated API", () => {
+  assert.ok(server.includes('url.pathname === "/generate/youtube-metadata"'));
+  assert.ok(server.includes("async function generateYouTubeMetadata(body)"));
+  assert.ok(server.includes("Return valid JSON only."));
+});
