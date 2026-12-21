@@ -6,6 +6,7 @@ its narration. It never silently loops a tiny AI clip into a fake documentary.
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -14,6 +15,30 @@ from typing import Any
 
 class MediaPipelineError(RuntimeError):
     pass
+
+
+def format_srt(segments: list[dict[str, Any]]) -> str:
+    """Format Whisper segments as a standards-compliant UTF-8 SRT document."""
+    def stamp(seconds: float) -> str:
+        milliseconds = max(0, int(float(seconds) * 1000))
+        hours, remainder = divmod(milliseconds, 3_600_000)
+        minutes, remainder = divmod(remainder, 60_000)
+        whole_seconds, millis = divmod(remainder, 1000)
+        return f"{hours:02d}:{minutes:02d}:{whole_seconds:02d},{millis:03d}"
+
+    lines = []
+    for index, segment in enumerate(segments, start=1):
+        caption = re.sub(r"\s+", " ", str(segment.get("text") or "")).strip()
+        if caption:
+            lines.extend([
+                str(index),
+                f"{stamp(segment['start'])} --> {stamp(segment['end'])}",
+                caption,
+                "",
+            ])
+    if not lines:
+        raise MediaPipelineError("Whisper returned no readable subtitle text.")
+    return "\n".join(lines) + "\n"
 
 
 def _ffmpeg() -> str:
