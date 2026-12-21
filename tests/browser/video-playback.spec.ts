@@ -38,13 +38,20 @@ test("browser-rendered video plays and contains a live audio track", async ({ pa
   await expect(createButton).toBeEnabled();
   await createButton.click();
 
-  const renderState = await page.waitForFunction(() => {
-    const video = document.querySelector("video");
-    if (video) return { status: "ready" as const };
-    const alert = document.querySelector('[role="alert"]');
-    if (alert?.textContent?.trim()) return { status: "error" as const, message: alert.textContent.trim() };
-    return null;
-  }, null, { timeout: 60000 }).then(handle => handle.jsonValue());
+  let renderState: {status: "ready"} | {status: "error"; message: string};
+  try {
+    renderState = await page.waitForFunction(() => {
+      const video = document.querySelector("video");
+      if (video) return { status: "ready" as const };
+      const alert = document.querySelector('[role="alert"]');
+      if (alert?.textContent?.trim()) return { status: "error" as const, message: alert.textContent.trim() };
+      return null;
+    }, null, { timeout: 45000 }).then(handle => handle.jsonValue());
+  } catch {
+    const body = await page.locator("body").innerText().catch(() => "<body unavailable>");
+    const renderButton = await page.getByRole("button", { name: /Rendering/ }).innerText().catch(() => "Render button is not in rendering state");
+    throw new Error("Browser render timed out. Button: " + renderButton + ". Page errors: " + pageErrors.join(" | ") + ". Console errors: " + consoleErrors.join(" | ") + ". Body: " + body.slice(-2400));
+  }
   if (renderState.status !== "ready") {
     throw new Error("Browser video renderer failed: " + ("message" in renderState ? renderState.message : "No video element was produced."));
   }
