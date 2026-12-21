@@ -317,12 +317,16 @@ async function uploadApprovedYouTubeReview(reviewId, workspaceId) {
 }
 
 function oauthConfig(provider) {
-  if (provider === "youtube") return process.env.YOUTUBE_CLIENT_ID && process.env.YOUTUBE_CLIENT_SECRET ? {
-    clientId: process.env.YOUTUBE_CLIENT_ID, clientSecret: process.env.YOUTUBE_CLIENT_SECRET,
+  if (provider === "youtube") {
+    const clientId = process.env.YOUTUBE_CLIENT_ID || process.env.GOOGLE_CLIENT_ID;
+    const clientSecret = process.env.YOUTUBE_CLIENT_SECRET || process.env.GOOGLE_CLIENT_SECRET;
+    return clientId && clientSecret ? {
+    clientId, clientSecret,
     authorize: "https://accounts.google.com/o/oauth2/v2/auth", token: "https://oauth2.googleapis.com/token",
     redirect: API_ORIGIN + "/oauth/youtube/callback",
     scopes: ["https://www.googleapis.com/auth/youtube.readonly","https://www.googleapis.com/auth/youtube.upload","https://www.googleapis.com/auth/yt-analytics.readonly"]
-  } : null;
+    } : null;
+  }
   if (provider === "tiktok") return process.env.TIKTOK_CLIENT_KEY && process.env.TIKTOK_CLIENT_SECRET ? {
     clientId: process.env.TIKTOK_CLIENT_KEY, clientSecret: process.env.TIKTOK_CLIENT_SECRET,
     authorize: "https://www.tiktok.com/v2/auth/authorize/", token: "https://open.tiktokapis.com/v2/oauth/token/",
