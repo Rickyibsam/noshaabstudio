@@ -75,3 +75,9 @@ test("all worker-supported production jobs are claimable without publishing jobs
   assert.ok(server.includes('[["shorts","long_video","visuals","voice","thumbnail"]]'));
   assert.doesNotMatch(server.slice(server.indexOf("const claimed = await client.query("),server.indexOf("const claimed = await client.query(")+1800), /"publish"/);
 });
+
+test("video analytics report is limited to the selected channel and ranked by views", () => {
+  assert.ok(server.includes('reportType==="videos"?"video":"day"'));
+  assert.ok(server.includes('reportType==="videos"?"-views":"day"'));
+  assert.ok(server.includes('maxResults:"50"'));
+});
