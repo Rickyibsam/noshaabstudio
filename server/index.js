@@ -759,7 +759,7 @@ main{width:min(100%,680px);border:1px solid #665333;border-radius:22px;padding:3
           ids:"channel=="+integration.rows[0].external_account_id,
           startDate,
           endDate,
-          metrics:"views,estimatedMinutesWatched,averageViewDuration,subscribersGained,subscribersLost,impressions,impressionsClickThroughRate",
+          metrics:"views,engagedViews,estimatedMinutesWatched,averageViewDuration,averageViewPercentage,likes,comments,shares,subscribersGained,subscribersLost",
           dimensions:"day",
           sort:"day"
         }).toString();
