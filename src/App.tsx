@@ -472,7 +472,7 @@ export default function App() {
     setPublishBusyId(id); setPublishError(""); setPublishMessage("");
     try {
       const result = await approvePublishReview(id);
-      setPublishMessage(result.published_url ? "YouTube upload completed: "+result.published_url : "Publishing approval processed.");
+      setPublishMessage(result.published_url ? (result.status==="scheduled"?"YouTube video uploaded and scheduled: ":"YouTube video uploaded: ")+result.published_url : "Publishing approval processed.");
       setPublishReviews(await getPublishReviews());
     } catch (error) {
       setPublishError(error instanceof Error ? error.message : "YouTube upload failed.");
@@ -696,7 +696,7 @@ export default function App() {
           <section className="panel" style={{marginTop:18}}>
             <div className="panel-head"><div><h2>Publishing review queue</h2><p>{publishReviews.length} requests · newest first</p></div></div>
             {publishLoading?<div className="empty">Loading review queue…</div>:publishReviews.length?<div className="story-list">{publishReviews.map(review=><div className="story-row" key={review.id}>
-              <div className="story-info"><b>{review.title}</b><small>{review.file_name||"Video asset"} · {review.account_name||"YouTube channel"} · {review.privacy_status.toUpperCase()}{review.scheduled_at?" · Scheduled "+new Date(review.scheduled_at).toLocaleString():""}</small><small>Status: {review.status.replace("_"," ").toUpperCase()}</small>{review.failure_reason&&<small style={{color:"#e49a9a"}}>{review.failure_reason}</small>}{review.published_url&&<a href={review.published_url} target="_blank" rel="noreferrer">Open on YouTube</a>}</div>
+              <div className="story-info"><b>{review.title}</b><small>{review.file_name||"Video asset"} · {review.account_name||"YouTube channel"} · {review.privacy_status.toUpperCase()}{review.scheduled_at?" · Scheduled "+new Date(review.scheduled_at).toLocaleString():""}</small><small>Status: {review.status.replace("_"," ").toUpperCase()} · Audience: {review.made_for_kids?"Made for kids":"Not marked for kids"}</small><small>{review.description||"No description provided."}</small><small>Tags: {review.tags?.length?review.tags.join(", "):"None"}</small>{review.failure_reason&&<small style={{color:"#e49a9a"}}>{review.failure_reason}</small>}{review.published_url&&<a href={review.published_url} target="_blank" rel="noreferrer">Open on YouTube</a>}</div>
               <div className="studio-actions">{mediaAssets.find(asset=>asset.id===review.media_asset_id)&&<button className="secondary" onClick={()=>openMediaAsset(mediaAssets.find(asset=>asset.id===review.media_asset_id)!)}>Preview video</button>}{review.status==="pending_review"&&<><button className="primary" onClick={()=>approvePublishingReview(review.id)} disabled={!!publishBusyId}>{publishBusyId===review.id?"Uploading…":"Approve & upload"}</button><button className="secondary" onClick={()=>rejectPublishingReview(review.id)} disabled={!!publishBusyId}>Reject</button></>}</div>
               {review.status==="failed"&&<button className="secondary" onClick={()=>approvePublishingReview(review.id)} disabled={!!publishBusyId}>{publishBusyId===review.id?"Retrying…":"Review & retry upload"}</button>}
             </div>)}</div>:<div className="empty"><Youtube size={32}/><b>No publishing requests yet.</b><small>Generate a video, select it above, and submit it for your review.</small></div>}
