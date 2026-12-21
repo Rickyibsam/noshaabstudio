@@ -37,5 +37,5 @@ test("review creation binds the story, asset, account, and workspace", () => {
 test("scheduled uploads are private and retain the scheduled publish time", () => {
   assert.match(server, /privacyStatus: review\.scheduled_at \? "private" : review\.privacy_status/);
   assert.match(server, /publishAt: new Date\(review\.scheduled_at\)\.toISOString\(\)/);
-  assert.match(server, /status='scheduled'/);
+  assert.match(server, /futureScheduled \? "scheduled" : "uploaded"/);
 });
