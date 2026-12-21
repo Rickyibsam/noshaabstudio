@@ -38,9 +38,19 @@ test("browser-rendered video plays and contains a live audio track", async ({ pa
   await expect(createButton).toBeEnabled();
   await createButton.click();
 
-  await expect(page.getByRole("heading", { name: "Your video is ready" })).toBeVisible({ timeout: 45000 });
+  const renderState = await page.waitForFunction(() => {
+    const video = document.querySelector("video");
+    if (video) return { status: "ready" as const };
+    const alert = document.querySelector('[role="alert"]');
+    if (alert?.textContent?.trim()) return { status: "error" as const, message: alert.textContent.trim() };
+    return null;
+  }, null, { timeout: 60000 }).then(handle => handle.jsonValue());
+  if (renderState.status !== "ready") {
+    throw new Error("Browser video renderer failed: " + ("message" in renderState ? renderState.message : "No video element was produced."));
+  }
+  await expect(page.getByRole("heading", { name: "Your video is ready" })).toBeVisible();
   const player = page.locator("video").first();
-  await expect(player).toBeVisible({ timeout: 45000 });
+  await expect(player).toBeVisible();
 
   const playback = await player.evaluate(async element => {
     const video = element as HTMLVideoElement;
