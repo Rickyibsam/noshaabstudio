@@ -3,9 +3,21 @@ from pathlib import Path
 from unittest.mock import patch
 
 from kaggle.media_pipeline import MediaPipelineError, assemble_narrated_video
+from kaggle.queue_worker import format_srt
 
 
 class MediaPipelineTests(unittest.TestCase):
+    def test_formats_whisper_segments_as_valid_srt(self):
+        rendered = format_srt([
+            {"start": 0.0, "end": 1.25, "text": "Hello   world"},
+            {"start": 1.25, "end": 2.5, "text": "اردو captions"},
+        ])
+        self.assertIn("00:00:00,000 --> 00:00:01,250", rendered)
+        self.assertIn("Hello world", rendered)
+        self.assertIn("اردو captions", rendered)
+        self.assertEqual(rendered.count("-->"), 2)
+        self.assertTrue(rendered.endswith("\n"))
+
     @patch("kaggle.media_pipeline.probe_media")
     @patch("kaggle.media_pipeline._ffmpeg", return_value="ffmpeg")
     def test_rejects_short_visual_coverage(self, _ffmpeg, probe):
