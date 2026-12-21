@@ -41,14 +41,14 @@
 
 ### B. Approval-gated publishing
 - Add a workspace-scoped publishing review model and migration.
-- Add list/create/update/reject/approve endpoints with owner-only approval.
+- Add list/create/reject/approve endpoints with owner-only approval; submitted metadata is immutable so a changed request must be resubmitted.
 - Require the approved asset and connected account to belong to the same workspace.
 - Freeze or version the metadata that was approved; edits invalidate approval.
 - Ensure generic production workers cannot claim publish jobs and cannot bypass the approval state.
-- Keep actual uploads disabled until the publishing implementation and OAuth credentials are verified.
+- Keep production rollout gated on the migration, OAuth configuration, and a private/unlisted test upload; the feature branch does not change production services.
 
 ### C. YouTube publishing
-- Implement resumable upload, token refresh, account selection, privacy settings, scheduled publish time, idempotency, retries, and upload reconciliation.
+- Implement resumable upload, token refresh, account selection, privacy settings, and scheduled publish time. Idempotency, retry reconciliation, and post-upload processing-state synchronization remain required.
 - Store the returned YouTube video ID and URL.
 - Never upload without a matching approved review record.
 - Test with a private/unlisted test video and a dedicated authorized channel before enabling public publishing.
@@ -74,6 +74,22 @@
 - Do not run production migrations or enable production workers as part of an unreviewed PR.
 - No live GPU generation, external upload, or analytics access is reported as successful until it is exercised against an authorized test account and the result is recorded.
 
-## Current implementation status
+## Current implementation status on the feature branch
 
-This document is a delivery specification, not a claim that the listed phases are complete. The first code changes must establish regression tests and the approval gate before any automatic publishing work is enabled.
+Implemented in PR #18 (not merged or deployed):
+- Workspace-scoped YouTube publishing review schema and authenticated list/create/reject/approve routes.
+- Owner-only approval; generic GPU workers cannot claim publishing jobs.
+- Encrypted server-side credential decryption, refresh-token renewal, and preservation of an existing refresh token on reconnect.
+- Resumable YouTube upload with title, description, tags, category, privacy, made-for-kids declaration, and scheduled publish time.
+- Publisher UI with video preview and review of the exact metadata before approval.
+- YouTube Analytics read-only OAuth scope, selected-channel daily report endpoint, and a basic analytics dashboard.
+- CI policy tests for review gating, workspace/account binding, selected-channel analytics, OAuth scope formatting, and scheduled publishing.
+
+Not yet verified or complete:
+- PR #18 is still a draft. Its migration has not been applied to Neon and no production deployment has been made.
+- The live Google OAuth application must be configured/approved for the analytics scope; existing connected accounts may need to reconnect.
+- No live YouTube upload or scheduled publication has been tested with an authorized channel.
+- Upload idempotency/reconciliation, post-upload processing-state polling, Shorts-specific analytics, and end-to-end API/database integration tests remain pending.
+- Wan GPU generation, multi-scene long-video assembly, narration/music integration, persistent worker scheduling, and other-platform publishing remain separate workstreams.
+
+This document tracks delivery status; passing static CI does not prove that external OAuth, YouTube upload, scheduled publication, or live GPU inference works in production.
