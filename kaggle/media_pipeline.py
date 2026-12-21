@@ -1,0 +1,115 @@
+"""Post-production helpers for Noshaab Studio's free Kaggle worker.
+
+This module deliberately fails closed when generated footage is shorter than
+its narration. It never silently loops a tiny AI clip into a fake documentary.
+"""
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+from pathlib import Path
+from typing import Any
+
+
+class MediaPipelineError(RuntimeError):
+    pass
+
+
+def _ffmpeg() -> str:
+    binary = shutil.which("ffmpeg")
+    if not binary:
+        raise MediaPipelineError("FFmpeg is required for final media assembly.")
+    return binary
+
+
+def probe_media(path: Path, require_video: bool = True) -> dict[str, Any]:
+    ffprobe = shutil.which("ffprobe")
+    if not ffprobe:
+        raise MediaPipelineError("ffprobe is required to validate exported media.")
+    result = subprocess.run(
+        [ffprobe, "-v", "error", "-show_streams", "-show_format", "-of", "json", str(path)],
+        check=True, capture_output=True, text=True,
+    )
+    try:
+        data = json.loads(result.stdout)
+    except json.JSONDecodeError as exc:
+        raise MediaPipelineError("ffprobe returned invalid media metadata.") from exc
+    streams = data.get("streams", [])
+    video = next((s for s in streams if s.get("codec_type") == "video"), None)
+    audio = next((s for s in streams if s.get("codec_type") == "audio"), None)
+    if require_video and not video:
+        raise MediaPipelineError("The render has no video stream.")
+    return {
+        "duration": float(data.get("format", {}).get("duration") or 0),
+        "width": int((video or {}).get("width") or 0),
+        "height": int((video or {}).get("height") or 0),
+        "video_codec": (video or {}).get("codec_name"),
+        "audio_codec": audio.get("codec_name") if audio else None,
+        "has_audio": audio is not None,
+    }
+
+
+def assemble_narrated_video(
+    video_path: Path,
+    narration_path: Path,
+    output_path: Path,
+    subtitles_path: Path | None = None,
+    music_path: Path | None = None,
+    music_volume: float = 0.12,
+) -> dict[str, Any]:
+    """Mux narration/music and optional SRT captions onto existing footage.
+
+    The footage must cover the full narration. A short prototype is rejected
+    rather than looped or stretched, which protects documentary quality.
+    """
+    ffmpeg = _ffmpeg()
+    video = probe_media(video_path)
+    narration = probe_media(narration_path, require_video=False)
+    if not narration.get("has_audio"):
+        raise MediaPipelineError("Narration asset contains no audio stream.")
+    if video["duration"] <= 0 or narration["duration"] <= 0:
+        raise MediaPipelineError("Video and narration must have measurable duration.")
+    if video["duration"] + 0.35 < narration["duration"]:
+        raise MediaPipelineError(
+            f"Visual coverage ({video['duration']:.1f}s) is shorter than narration "
+            f"({narration['duration']:.1f}s). Generate more scenes before export."
+        )
+    if not 0 <= music_volume <= 0.35:
+        raise MediaPipelineError("Background music volume must be between 0 and 0.35.")
+
+    command = [ffmpeg, "-y", "-i", str(video_path), "-i", str(narration_path)]
+    if music_path:
+        command += ["-i", str(music_path)]
+    filters = ["[1:a]loudnorm=I=-16:TP=-1.5:LRA=11[voice]"]
+    if music_path:
+        music_input = 2
+        filters.append(f"[{music_input}:a]volume={music_volume}[music]")
+        filters.append("[voice][music]amix=inputs=2:duration=first:dropout_transition=2[aout]")
+    else:
+        filters.append("[voice]anull[aout]")
+    if subtitles_path:
+        subtitle_arg = str(subtitles_path).replace("\\", "\\\\").replace(":", "\\:")
+        filters.append(f"[0:v]subtitles='{subtitle_arg}':force_style='FontName=DejaVu Sans,FontSize=20,Outline=2,Shadow=1,Alignment=2'[vout]")
+        video_map = "[vout]"
+    else:
+        video_map = "0:v:0"
+    command += ["-filter_complex", ";".join(filters), "-map", video_map, "-map", "[aout]",
+                "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
+                "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", str(output_path)]
+    subprocess.run(command, check=True, capture_output=True, text=True)
+    report = probe_media(output_path)
+    if not report["has_audio"] or report["duration"] < min(narration["duration"] - 0.5, video["duration"] - 0.5):
+        raise MediaPipelineError("Final export failed audio/video duration validation.")
+    return report
+
+
+def write_manifest(output_path: Path, report: dict[str, Any], *, format_name: str, language: str) -> Path:
+    manifest = output_path.with_suffix(".manifest.json")
+    manifest.write_text(json.dumps({
+        "file": output_path.name,
+        "format": format_name,
+        "language": language,
+        "validation": report,
+    }, indent=2), encoding="utf-8")
+    return manifest

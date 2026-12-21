@@ -131,6 +131,81 @@ export async function getMediaAssets(): Promise<MediaAsset[]> {
   const result = await requestFrom<{media:MediaAsset[]}>(backendApiUrl, "media");
   return result?.media ?? [];
 }
+export type YouTubeMetadata = {title:string;description:string;tags:string[];hashtags:string[];model:string};
+export async function generateYouTubeMetadata(input:{title:string;script:string;language?:string;format?:string}):Promise<YouTubeMetadata>{
+  const result=await requestFrom<{metadata:YouTubeMetadata}>(backendApiUrl,"generate/youtube-metadata","POST",input);
+  if(!result?.metadata) throw new Error("AI did not return YouTube metadata.");
+  return result.metadata;
+}
+
+export type YouTubeAnalyticsReport = {
+  columnHeaders?: Array<{name:string;columnType?:string;dataType?:string}>;
+  rows?: Array<Array<string|number>>;
+  videoDetails?: Array<{id:string;title:string;thumbnail?:string|null}>;
+  kind?: string;
+  [key:string]: unknown;
+};
+export async function getYouTubeAnalytics(integrationId:string,startDate:string,endDate:string,reportType:"daily"|"videos"="daily"):Promise<YouTubeAnalyticsReport>{
+  const params=new URLSearchParams({integration_id:integrationId,start_date:startDate,end_date:endDate,report_type:reportType});
+  const result=await requestFrom<{analytics:YouTubeAnalyticsReport}>(backendApiUrl,"analytics/youtube?"+params.toString());
+  if(!result?.analytics) throw new Error("YouTube Analytics returned no report.");
+  return result.analytics;
+}
+
+export type PublishReview = {
+  id: string;
+  story_id: string;
+  story_title?: string;
+  media_asset_id: string;
+  file_name?: string;
+  mime_type?: string;
+  integration_id: string;
+  account_name?: string | null;
+  title: string;
+  description: string;
+  tags: string[];
+  category_id?: string | null;
+  privacy_status: "private" | "unlisted" | "public";
+  made_for_kids: boolean;
+  scheduled_at: string | null;
+  status: "pending_review" | "approved" | "rejected" | "uploading" | "uploaded" | "scheduled" | "published" | "failed";
+  approved_at?: string | null;
+  uploaded_at?: string | null;
+  published_video_id?: string | null;
+  published_url?: string | null;
+  failure_reason?: string | null;
+  created_at: string;
+  updated_at?: string;
+};
+export async function getPublishReviews(): Promise<PublishReview[]> {
+  const result = await requestFrom<{reviews:PublishReview[]}>(backendApiUrl,"publishing/reviews");
+  return result?.reviews ?? [];
+}
+export async function createPublishReview(input: {
+  story_id: string;
+  media_asset_id: string;
+  integration_id: string;
+  title: string;
+  description: string;
+  tags: string[];
+  category_id?: string;
+  privacy_status: "private" | "unlisted" | "public";
+  made_for_kids: boolean;
+  scheduled_at?: string | null;
+}): Promise<PublishReview> {
+  const result = await requestFrom<{review:PublishReview}>(backendApiUrl,"publishing/reviews","POST",input);
+  if (!result?.review) throw new Error("Could not submit this video for review.");
+  return result.review;
+}
+export async function approvePublishReview(id: string): Promise<{id:string;status:string;published_url?:string}> {
+  const result = await requestFrom<{review:{id:string;status:string;published_url?:string}}>(backendApiUrl,`publishing/reviews/${encodeURIComponent(id)}/approve`,"POST",{});
+  if (!result?.review) throw new Error("YouTube did not confirm the approval and upload.");
+  return result.review;
+}
+export async function rejectPublishReview(id: string): Promise<void> {
+  await requestFrom<{review:PublishReview}>(backendApiUrl,`publishing/reviews/${encodeURIComponent(id)}/reject`,"POST",{});
+}
+
 export async function downloadMediaAsset(id: string): Promise<Blob> {
   if (!authClient) throw new Error("Secure sign-in is required.");
   const tokenResult: any = await authClient.token();

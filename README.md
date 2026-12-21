@@ -35,6 +35,16 @@ Set this variable in the Render Static Site environment:
 
 Never put database connection strings, server secrets, or private API keys in `VITE_*` variables or committed source files.
 
+## YouTube publishing requirements
+
+The approval-gated YouTube publishing feature is delivered through a separate database migration and server-side credentials. Before enabling it in production, configure these environment variables on the Render API service:
+
+- `YOUTUBE_CLIENT_ID`
+- `YOUTUBE_CLIENT_SECRET`
+- `TOKEN_ENCRYPTION_KEY` — 64 hexadecimal characters (32 bytes), matching the key used to encrypt the existing integration credentials.
+
+Apply `server/migrations/0003_publish_reviews.sql` to the Noshaab Studio Neon database only after reviewing the migration. Do not run it against OIKOS ERP. Reconnect YouTube accounts to grant the YouTube Analytics read-only scope. Test with a private/unlisted upload before allowing public publishing. Every upload still requires an explicit workspace-owner approval in Publisher.
+
 ## Current capabilities
 
 - Responsive creator dashboard with English/Urdu interface toggle.
@@ -45,6 +55,11 @@ Never put database connection strings, server secrets, or private API keys in `V
 - Dedicated original Kids Poems / nursery-rhyme writing mode with age-appropriate verses, repeating choruses, scene prompts, and original music briefs.
 - Browser video exports can include a newly synthesized, royalty-free background music bed with selectable playful, lullaby, adventure, or calm moods. This is a simple generated instrumental layer, not a full AI-composed song.
 - YouTube OAuth and production publishing still require an approved Google OAuth application; video production workers are not yet independent of the existing optional Kaggle worker.
+- YouTube publishing review workflow: select a private media asset and connected channel, prepare metadata, preview the exact video, and submit it for owner approval. The upload route is owner-gated and uses the YouTube resumable upload API.
+- YouTube Analytics read-only reporting for the selected connected channel, subject to Google OAuth scope approval and channel reporting availability.
+- AI YouTube SEO metadata generation for titles, descriptions, tags, and hashtags, with human review before publishing.
+- YouTube Analytics daily channel reports and top-video rankings for the selected channel; reporting data can be delayed and some metrics may be unavailable.
+- Scheduled YouTube uploads are created privately and become public at the requested publish time; scheduled requests must be marked Public in the review form.
 
 ## Next milestones
 
