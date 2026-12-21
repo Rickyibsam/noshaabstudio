@@ -331,7 +331,18 @@ async function handleYouTubeCallback(code, state) {
   const channelData = await channelResponse.json().catch(()=>({}));
   if (!channelResponse.ok || !Array.isArray(channelData.items) || !channelData.items.length) throw new Error("No YouTube channel was returned for this Google account.");
   for (const channel of channelData.items) {
-    await saveConnectedAccount(owner.workspace_id,"youtube",channel.id,channel.snippet?.title || "YouTube channel",channel.snippet?.customUrl || null,{access_token:tokens.access_token,refresh_token:tokens.refresh_token || null,scope:tokens.scope || cfg.scopes.join(" ")},tokens.expires_in,{channel_title:channel.snippet?.title || null});
+    let refreshToken = tokens.refresh_token || null;
+    if (!refreshToken) {
+      const existing = await pool.query(
+        "SELECT credentials_encrypted FROM public.integrations WHERE workspace_id=$1 AND provider='youtube' AND external_account_id=$2",
+        [owner.workspace_id,channel.id]
+      );
+      if (existing.rowCount) {
+        try { refreshToken = decryptCredentials(existing.rows[0].credentials_encrypted).refresh_token || null; }
+        catch { refreshToken = null; }
+      }
+    }
+    await saveConnectedAccount(owner.workspace_id,"youtube",channel.id,channel.snippet?.title || "YouTube channel",channel.snippet?.customUrl || null,{access_token:tokens.access_token,refresh_token:refreshToken,scope:tokens.scope || cfg.scopes.join(" ")},tokens.expires_in,{channel_title:channel.snippet?.title || null});
   }
 }
 async function handleMetaCallback(code, state) {
