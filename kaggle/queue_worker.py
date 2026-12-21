@@ -6,6 +6,7 @@ PRODUCTION_WORKER_TOKEN. No credentials are stored in this file.
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import shutil
@@ -102,11 +103,12 @@ class StudioWorker:
         # unique shots for the narration; never duplicate three prompts to
         # pretend a short prototype is a documentary.
         estimated_seconds = max(3.1, len(script.split()) / 2.35)
-        requested = max(1, int((estimated_seconds + 3.05) // (49 / 16)))
+        requested = max(1, math.ceil(estimated_seconds / (49 / 16)))
         minimum = 15 if job.get("job_type") == "shorts" else (20 if job.get("job_type") == "long_video" else 1)
         max_scenes = max(1, min(180, int(os.getenv("NOSHAAB_MAX_SCENES", "96"))))
         target = min(max(minimum, requested), max_scenes)
-        target = min(target, len(headings) if len(headings) >= target else len(sentences))
+        words = script.split()
+        target = min(target, max(1, len(words)))
         if requested > max_scenes:
             print(f"Storyboard capped at {max_scenes} scenes; final export will fail safely if visuals do not cover narration.")
 
@@ -117,9 +119,9 @@ class StudioWorker:
                 source_chunks.append(script[match.start():finish].strip()[:900])
         else:
             for index in range(target):
-                begin = round(index * len(sentences) / target)
-                finish = round((index + 1) * len(sentences) / target)
-                source_chunks.append(" ".join(sentences[begin:finish])[:900])
+                begin = round(index * len(words) / target)
+                finish = round((index + 1) * len(words) / target)
+                source_chunks.append(" ".join(words[begin:finish])[:900])
         if not source_chunks:
             source_chunks = [script[:900] or title]
 
