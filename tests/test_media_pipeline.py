@@ -1,8 +1,9 @@
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from kaggle.media_pipeline import MediaPipelineError, assemble_narrated_video, format_srt
+from kaggle.media_pipeline import MediaPipelineError, assemble_narrated_video, format_srt, upload_metadata, write_manifest
 
 
 class MediaPipelineTests(unittest.TestCase):
@@ -16,6 +17,29 @@ class MediaPipelineTests(unittest.TestCase):
         self.assertIn("اردو captions", rendered)
         self.assertEqual(rendered.count("-->"), 2)
         self.assertTrue(rendered.endswith("\n"))
+
+    def test_reads_quality_manifest_for_verified_final_video_upload(self):
+        with tempfile.TemporaryDirectory() as directory:
+            media_path = Path(directory) / "short_final.mp4"
+            report = {
+                "duration": 45.2, "width": 1080, "height": 1920,
+                "video_codec": "h264", "audio_codec": "aac", "has_audio": True,
+            }
+            write_manifest(media_path, report, format_name="shorts", language="ur")
+            metadata = upload_metadata(media_path)
+            self.assertEqual(metadata["format"], "shorts")
+            self.assertEqual(metadata["language"], "ur")
+            self.assertEqual(metadata["validation"]["width"], 1080)
+            self.assertTrue(metadata["validation"]["has_audio"])
+
+    def test_rejects_quality_manifest_without_audio(self):
+        with tempfile.TemporaryDirectory() as directory:
+            media_path = Path(directory) / "silent_final.mp4"
+            write_manifest(media_path, {
+                "duration": 10.0, "width": 1920, "height": 1080, "has_audio": False,
+            }, format_name="long_video", language="en")
+            with self.assertRaisesRegex(MediaPipelineError, "audio stream"):
+                upload_metadata(media_path)
 
     @patch("kaggle.media_pipeline.probe_media")
     @patch("kaggle.media_pipeline._ffmpeg", return_value="ffmpeg")
