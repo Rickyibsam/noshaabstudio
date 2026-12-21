@@ -57,6 +57,8 @@ Apply `server/migrations/0003_publish_reviews.sql` to the Noshaab Studio Neon da
 - YouTube OAuth and production publishing still require an approved Google OAuth application; video production workers are not yet independent of the existing optional Kaggle worker.
 - YouTube publishing review workflow: select a private media asset and connected channel, prepare metadata, preview the exact video, and submit it for owner approval. The upload route is owner-gated and uses the YouTube resumable upload API.
 - YouTube Analytics read-only reporting for the selected connected channel, subject to Google OAuth scope approval and channel reporting availability.
+- AI YouTube SEO metadata generation for titles, descriptions, tags, and hashtags, with human review before publishing.
+- YouTube Analytics daily channel reports and top-video rankings for the selected channel; reporting data can be delayed and some metrics may be unavailable.
 - Scheduled YouTube uploads are created privately and become public at the requested publish time; scheduled requests must be marked Public in the review form.
 
 ## Next milestones
