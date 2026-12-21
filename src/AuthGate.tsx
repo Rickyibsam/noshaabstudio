@@ -7,7 +7,8 @@ import "./auth.css";
 type AuthUser = { id: string; email: string; name?: string };
 
 export default function AuthGate() {
-  const [user, setUser] = useState<AuthUser | null>(null);\n  const e2eAuthBypass = import.meta.env.DEV && import.meta.env.VITE_E2E_AUTH_BYPASS === "true";
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const e2eAuthBypass = import.meta.env.DEV && import.meta.env.VITE_E2E_AUTH_BYPASS === "true";
   const [loading, setLoading] = useState(true);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -54,7 +55,8 @@ export default function AuthGate() {
 
   if (loading) return <div className="auth-loading"><div className="auth-mark">N</div><span>Preparing your secure workspace…</span></div>;
   if (!authClient && !e2eAuthBypass) return <div className="auth-loading"><div className="auth-card"><div className="auth-mark">N</div><h1>Workspace setup required</h1><p>Add the <b>VITE_NEON_AUTH_URL</b> environment variable to the Render static site, then redeploy.</p></div></div>;
-  if (e2eAuthBypass) return <App />;\n  if (user) return <><App /><div className="auth-user-chip"><span>{user.name || user.email}</span><button onClick={signOut}>Sign out</button></div></>;
+  if (e2eAuthBypass) return <App />;
+  if (user) return <><App /><div className="auth-user-chip"><span>{user.name || user.email}</span><button onClick={signOut}>Sign out</button></div></>;
 
   return <main className="auth-screen">
     <section className="auth-brand-panel">
