@@ -70,3 +70,8 @@ test("analytics requests use documented user activity and engagement metrics", (
   assert.ok(server.includes("views,engagedViews,estimatedMinutesWatched,averageViewDuration,averageViewPercentage,likes,comments,shares,subscribersGained,subscribersLost"));
   assert.ok(!server.includes("impressionsClickThroughRate"));
 });
+
+test("all worker-supported production jobs are claimable without publishing jobs", () => {
+  assert.ok(server.includes('[["shorts","long_video","visuals","voice","thumbnail"]]'));
+  assert.doesNotMatch(server.slice(server.indexOf("const claimed = await client.query("),server.indexOf("const claimed = await client.query(")+1800), /"publish"/);
+});
