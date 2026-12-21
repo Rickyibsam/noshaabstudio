@@ -24,7 +24,7 @@ test("approval is required before the YouTube upload path can run", () => {
 });
 
 test("the generic GPU worker cannot claim publishing jobs", () => {
-  const claim = server.match(/const claimed = await client\.query\([\s\S]*?\[\["shorts","long_video"\]\]\s*\);/);
+  const claim = server.match(/const claimed = await client\.query\([\s\S]*?\[\["shorts","long_video","visuals","voice","thumbnail"\]\]\s*\);/);
   assert.ok(claim, "expected the production worker claim query");
   assert.doesNotMatch(claim[0], /publish/);
 });
