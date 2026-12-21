@@ -49,3 +49,11 @@ test("YouTube Analytics access is channel and workspace scoped", () => {
 test("Google OAuth scopes use the required space delimiter", () => {
   assert.match(server, /scope:cfg\\.scopes\\.join\\(provider==="youtube"\\?" ":","\\)/);
 });
+
+test("scheduled YouTube publishing requires public visibility", () => {
+  assert.match(server, /scheduledAt && privacyStatus !== "public"/);
+});
+
+test("analytics report is queried for the selected channel rather than an arbitrary default", () => {
+  assert.match(server, /ids:"channel=="\+integration\.rows\[0\]\.external_account_id/);
+});
