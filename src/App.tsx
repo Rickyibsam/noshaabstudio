@@ -691,7 +691,7 @@ export default function App() {
             </div>
             <label className="task"><input type="checkbox" checked={publishMadeForKids} onChange={e=>setPublishMadeForKids(e.target.checked)}/> Made for kids (set accurately for this video)</label>
             <div className="studio-actions"><button className="primary" onClick={submitPublishReview} disabled={publishBusyId==="create"||!publishAssetId||!publishIntegrationId||!publishTitle.trim()}>{publishBusyId==="create"?"Submitting…":"Submit for review"}</button></div>
-            <small className="modal-note">A future publish time is passed to YouTube as a private scheduled upload after approval. Public publishing still requires your explicit approval.</small>
+            <small className="modal-note">Scheduled YouTube videos are held private until the selected publish time, then become public. Choose Public visibility when scheduling. Your approval is still required before upload.</small>
           </section>
           <section className="panel" style={{marginTop:18}}>
             <div className="panel-head"><div><h2>Publishing review queue</h2><p>{publishReviews.length} requests · newest first</p></div></div>
