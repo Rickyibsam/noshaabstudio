@@ -32,30 +32,6 @@ def get_worker_token() -> str:
     return token
 
 
-def format_srt(segments: list[dict]) -> str:
-    """Format Whisper segments as a standards-compliant UTF-8 SRT document."""
-    def stamp(seconds: float) -> str:
-        milliseconds = max(0, int(float(seconds) * 1000))
-        hours, remainder = divmod(milliseconds, 3_600_000)
-        minutes, remainder = divmod(remainder, 60_000)
-        whole_seconds, millis = divmod(remainder, 1000)
-        return f"{hours:02d}:{minutes:02d}:{whole_seconds:02d},{millis:03d}"
-
-    lines = []
-    for index, segment in enumerate(segments, start=1):
-        caption = re.sub(r"\s+", " ", str(segment.get("text") or "")).strip()
-        if caption:
-            lines.extend([
-                str(index),
-                f"{stamp(segment['start'])} --> {stamp(segment['end'])}",
-                caption,
-                "",
-            ])
-    if not lines:
-        raise RuntimeError("Whisper returned no readable subtitle text.")
-    return "\n".join(lines) + "\n"
-
-
 class StudioWorker:
     def __init__(self, token: str):
         self.session = requests.Session()
@@ -302,7 +278,7 @@ class StudioWorker:
 
     def render_final_media(self, job: dict, raw_video: Path, output_dir: Path) -> Path:
         """Add narration, Whisper captions and an explicitly supplied licensed music bed."""
-        from media_pipeline import assemble_narrated_video, write_manifest
+        from media_pipeline import assemble_narrated_video, format_srt, write_manifest
         language = str(job.get("language") or "en")
         self.progress(job["id"], "running", 90)
         narration = self.generate_voice(job, output_dir)
