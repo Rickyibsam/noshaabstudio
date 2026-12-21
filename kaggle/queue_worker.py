@@ -32,6 +32,30 @@ def get_worker_token() -> str:
     return token
 
 
+def format_srt(segments: list[dict]) -> str:
+    """Format Whisper segments as a standards-compliant UTF-8 SRT document."""
+    def stamp(seconds: float) -> str:
+        milliseconds = max(0, int(float(seconds) * 1000))
+        hours, remainder = divmod(milliseconds, 3_600_000)
+        minutes, remainder = divmod(remainder, 60_000)
+        whole_seconds, millis = divmod(remainder, 1000)
+        return f"{hours:02d}:{minutes:02d}:{whole_seconds:02d},{millis:03d}"
+
+    lines = []
+    for index, segment in enumerate(segments, start=1):
+        caption = re.sub(r"\s+", " ", str(segment.get("text") or "")).strip()
+        if caption:
+            lines.extend([
+                str(index),
+                f"{stamp(segment['start'])} --> {stamp(segment['end'])}",
+                caption,
+                "",
+            ])
+    if not lines:
+        raise RuntimeError("Whisper returned no readable subtitle text.")
+    return "\n".join(lines) + "\n"
+
+
 class StudioWorker:
     def __init__(self, token: str):
         self.session = requests.Session()
@@ -94,7 +118,7 @@ class StudioWorker:
         script = self.script_text(job)
         title = str(job.get("title") or "Original story")[:140]
         language = str(job.get("language") or "en")
-        headings = list(re.finditer(r"(?im)^\\s*SCENE\\s+\\d+[^\\n]*", script))
+        headings = list(re.finditer(r"(?im)^\s*SCENE\s+\d+[^\n]*", script))
         sentences = [s.strip() for s in re.split(r"(?<=[.!?؟])\\s+|\\n+", script) if len(s.strip()) > 12]
         if not sentences:
             sentences = [script.strip() or title]
@@ -270,22 +294,9 @@ class StudioWorker:
         segments = result.get("segments") or []
         if not segments:
             raise RuntimeError("Whisper could not create timed subtitle segments.")
-        def stamp(seconds: float) -> str:
-            milliseconds = max(0, int(seconds * 1000))
-            hours, remainder = divmod(milliseconds, 3_600_000)
-            minutes, remainder = divmod(remainder, 60_000)
-            whole_seconds, millis = divmod(remainder, 1000)
-            return f"{hours:02d}:{minutes:02d}:{whole_seconds:02d},{millis:03d}"
         safe_id = re.sub(r"[^a-zA-Z0-9_-]", "", str(audio_path.stem))
         output = output_dir / f"{safe_id}.srt"
-        lines = []
-        for index, segment in enumerate(segments, start=1):
-            caption = re.sub(r"\\s+", " ", str(segment.get("text") or "")).strip()
-            if caption:
-                lines.extend([str(index), f"{stamp(float(segment['start']))} --> {stamp(float(segment['end']))}", caption, ""])
-        if not lines:
-            raise RuntimeError("Whisper returned no readable subtitle text.")
-        output.write_text("\\n".join(lines), encoding="utf-8")
+        output.write_text(format_srt(segments), encoding="utf-8")
         del model
         return output
 
