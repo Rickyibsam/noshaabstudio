@@ -304,6 +304,7 @@ class StudioWorker:
         report = assemble_narrated_video(
             raw_video, narration, final_path, subtitles_path=subtitles,
             music_path=music, music_volume=float(os.getenv("NOSHAAB_MUSIC_VOLUME", "0.12")),
+            output_size=(1080, 1920) if job.get("job_type") == "shorts" else (1920, 1080),
         )
         write_manifest(final_path, report, format_name=str(job.get("job_type") or "video"), language=language)
         print("Final media validation:", json.dumps(report))
