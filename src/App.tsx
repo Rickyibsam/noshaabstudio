@@ -262,7 +262,7 @@ export default function App() {
     const stamp = (seconds:number) => { const h=Math.floor(seconds/3600),m=Math.floor(seconds%3600/60),sec=seconds%60; return String(h).padStart(2,"0")+":"+String(m).padStart(2,"0")+":"+String(sec).padStart(2,"0")+",000"; };
     const srt = lines.map((line,i) => (i+1)+"\n"+stamp(i*5)+" --> "+stamp((i+1)*5)+"\n"+line).join("\n\n");
     const url = URL.createObjectURL(new Blob([srt],{type:"text/plain;charset=utf-8"}));
-    const a=document.createElement("a"); a.href=url; a.download=selectedVideoStory.title.replace(/[^a-z0-9-_]+/gi,"-")+".srt"; a.click(); URL.revokeObjectURL(url);
+    const a=document.createElement("a"); a.href=url; a.download=String(selectedVideoStory?.title ?? "noshaab-video").replace(/[^a-z0-9-_]+/gi,"-")+".srt"; a.click(); URL.revokeObjectURL(url);
   };
   const renderBrowserVideo = async () => {
     if (!selectedVideoStory?.script.trim()) return;
@@ -289,9 +289,9 @@ export default function App() {
         ctx.strokeStyle="rgba(197,160,89,.35)";ctx.lineWidth=2;ctx.strokeRect(54,54,1172,612);
         ctx.fillStyle="#c5a059";ctx.font="600 19px Arial";ctx.fillText("NOSHAABSTUDIO  /  ORIGINAL STORY",82,112);
         ctx.fillStyle="#f4eee3";ctx.font="700 46px Arial";
-        const title=selectedVideoStory.title.slice(0,64);ctx.fillText(title,82,205);
+        const title=String(selectedVideoStory?.title ?? "Untitled story").slice(0,64);ctx.fillText(title,82,205);
         ctx.fillStyle="#d8d5cf";ctx.font="28px Arial";
-        const words=scene.replace(/\s+/g," ").trim().split(" ");let line="",y=290;
+        const words=String(scene ?? "").replace(/\s+/g," ").trim().split(" ").filter(Boolean);let line="",y=290;
         for(const word of words){const test=line?line+" "+word:word;if(ctx.measureText(test).width>1050){ctx.fillText(line,82,y);line=word;y+=43;if(y>520)break;}else line=test;}
         if(line&&y<=540)ctx.fillText(line,82,y);
         ctx.fillStyle="rgba(255,255,255,.18)";ctx.fillRect(82,600,1116,5);
@@ -653,7 +653,7 @@ export default function App() {
               {jobError&&<div className="writer-error" role="alert">{jobError}</div>}
               <div className="story-list" style={{marginTop:14}}>
                 {productionJobs.length===0?<div className="empty" style={{margin:0,padding:24}}><b>{jobsLoading?"Loading production jobs…":"No production jobs queued yet."}</b><small>Choose a task above to add it to the secure queue.</small></div>:productionJobs.map(job=><div className="story-row" key={job.id}>
-                  <div className="story-info"><b>{job.job_type.replace("_"," ").toUpperCase()} · {job.story_title||"Story"}</b><small>{job.status.toUpperCase()} · {job.progress}% · {new Date(job.created_at).toLocaleString()}</small>{job.error_message&&<small style={{color:"#e49a9a"}}>{job.error_message}</small>}</div>
+                  <div className="story-info"><b>{String(job.job_type ?? "production").replace("_"," ").toUpperCase()} · {job.story_title||"Story"}</b><small>{job.status.toUpperCase()} · {job.progress}% · {new Date(job.created_at).toLocaleString()}</small>{job.error_message&&<small style={{color:"#e49a9a"}}>{job.error_message}</small>}</div>
                   <span className="planned">{job.status}</span>
                   {job.status==="queued"&&<button className="story-action danger" title="Cancel queued job" onClick={()=>cancelQueuedJob(job.id)}><X size={15}/></button>}
                 </div>)}
@@ -735,7 +735,7 @@ export default function App() {
           <section className="panel" style={{marginTop:18}}>
             <div className="panel-head"><div><h2>Publishing review queue</h2><p>{publishReviews.length} requests · newest first</p></div></div>
             {publishLoading?<div className="empty">Loading review queue…</div>:publishReviews.length?<div className="story-list">{publishReviews.map(review=><div className="story-row" key={review.id}>
-              <div className="story-info"><b>{review.title}</b><small>{review.file_name||"Video asset"} · {review.account_name||"YouTube channel"} · {review.privacy_status.toUpperCase()}{review.scheduled_at?" · Scheduled "+new Date(review.scheduled_at).toLocaleString():""}</small><small>Status: {review.status.replace("_"," ").toUpperCase()} · Audience: {review.made_for_kids?"Made for kids":"Not marked for kids"}</small><small>{review.description||"No description provided."}</small><small>Tags: {review.tags?.length?review.tags.join(", "):"None"}</small>{review.failure_reason&&<small style={{color:"#e49a9a"}}>{review.failure_reason}</small>}{review.published_url&&<a href={review.published_url} target="_blank" rel="noreferrer">Open on YouTube</a>}</div>
+              <div className="story-info"><b>{review.title}</b><small>{review.file_name||"Video asset"} · {review.account_name||"YouTube channel"} · {review.privacy_status.toUpperCase()}{review.scheduled_at?" · Scheduled "+new Date(review.scheduled_at).toLocaleString():""}</small><small>Status: {String(review.status ?? "unknown").replace("_"," ").toUpperCase()} · Audience: {review.made_for_kids?"Made for kids":"Not marked for kids"}</small><small>{review.description||"No description provided."}</small><small>Tags: {review.tags?.length?review.tags.join(", "):"None"}</small>{review.failure_reason&&<small style={{color:"#e49a9a"}}>{review.failure_reason}</small>}{review.published_url&&<a href={review.published_url} target="_blank" rel="noreferrer">Open on YouTube</a>}</div>
               <div className="studio-actions">{mediaAssets.find(asset=>asset.id===review.media_asset_id)&&<button className="secondary" onClick={()=>openMediaAsset(mediaAssets.find(asset=>asset.id===review.media_asset_id)!)}>Preview video</button>}{review.status==="pending_review"&&<><button className="primary" onClick={()=>approvePublishingReview(review.id)} disabled={!!publishBusyId}>{publishBusyId===review.id?"Uploading…":"Approve & upload"}</button><button className="secondary" onClick={()=>rejectPublishingReview(review.id)} disabled={!!publishBusyId}>Reject</button></>}</div>
               {review.status==="failed"&&<button className="secondary" onClick={()=>approvePublishingReview(review.id)} disabled={!!publishBusyId}>{publishBusyId===review.id?"Retrying…":"Review & retry upload"}</button>}
             </div>)}</div>:<div className="empty"><Youtube size={32}/><b>No publishing requests yet.</b><small>Generate a video, select it above, and submit it for your review.</small></div>}
