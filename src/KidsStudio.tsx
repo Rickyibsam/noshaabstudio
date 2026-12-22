@@ -67,11 +67,11 @@ export default function KidsStudio() {
       const story = await createStory({title:finalTopic,language,script});
       if (!story?.id) throw new Error("Cloud story save is unavailable. Your script remains on this screen; no jobs were queued.");
       setSavedStoryId(story.id);
-      const types: ProductionJob["job_type"][] = ["visuals","voice","long_video","thumbnail"];
+      const types: ProductionJob["job_type"][] = ["long_video","thumbnail"];
       for (const type of types) await createProductionJob(story.id,type);
       const latest = await getProductionJobs();
       setJobs(latest);
-      setNotice("Saved to the cloud library and queued visuals, voice, final video and thumbnail. A compatible GPU worker must be online to complete these jobs.");
+      setNotice("Saved to the cloud library and queued final video and thumbnail. The long-video worker handles scene generation, narration and subtitles; a compatible GPU worker must be online to complete the jobs.");
     } catch (e) { setError(e instanceof Error ? e.message : "Could not save and queue the production package."); }
     finally { setQueueBusy(false); }
   };
@@ -133,7 +133,7 @@ export default function KidsStudio() {
       <div className="kids-output-head"><div><div className="kids-eyebrow"><BookOpen size={15}/> CREATIVE PACKAGE</div><h2>{finalTopic}</h2><p>Review the script and scene plan before sending it to the production queue.</p></div><button className="secondary" onClick={downloadPlan}><Download size={15}/> Export plan</button></div>
       <div className="kids-output-grid"><div><label>Original script & music brief</label><textarea className="field kids-script" value={script} onChange={e=>{setScript(e.target.value);setVoiceText(e.target.value);}}/><div className="kids-voice"><div><b><AudioLines size={15}/> Voice preview</b><small>{voiceStatus}</small></div><button className="secondary" onClick={previewVoice}><Play size={14}/> Preview voice</button></div></div>
       <div><label>Scene-by-scene storyboard · {scenes.length} scenes</label><div className="kids-scenes">{scenes.map(scene=><article className="kids-scene" key={scene.number}><div><span>SCENE {String(scene.number).padStart(2,"0")}</span><b>{scene.lyric}</b></div><p>{scene.visual}</p><small>{scene.action} · {scene.camera}</small></article>)}</div></div></div>
-      <div className="kids-output-actions"><button className="primary" onClick={saveAndQueue} disabled={queueBusy||!script.trim()}>{queueBusy?<><LoaderCircle size={16} className="spin"/> Queueing…</>:<><Clapperboard size={16}/> Save project & queue production</>}</button><button className="secondary" onClick={refreshJobs} disabled={queueBusy}>Refresh job status</button></div>
+      <div className="kids-output-actions"><button className="primary" onClick={saveAndQueue} disabled={queueBusy||!script.trim()}>{queueBusy?<><LoaderCircle size={16} className="spin"/> Queueing…</>:<><Clapperboard size={16}/> Save project & queue video + thumbnail</>}</button><button className="secondary" onClick={refreshJobs} disabled={queueBusy}>Refresh job status</button></div>
       {savedStoryId&&<small className="modal-note">Saved story ID: {savedStoryId}</small>}
       {jobs.length>0&&<div className="kids-jobs">{jobs.filter(job=>job.story_id===savedStoryId).map(job=><div key={job.id}><span>{job.job_type.replace("_"," ")}</span><b>{job.status}</b><small>{job.progress}%</small></div>)}</div>}
       <div className="kids-disclaimer"><Image size={17}/><span>Important: storyboard prompts are ready, but real scene image/video generation and downloadable narration depend on an active compatible worker. This screen does not pretend that a queued job is a finished video.</span><Music2 size={17}/><span>Browser voice is preview only. Full nursery singing, original melody and character vocals need a separate working audio-generation engine.</span></div>
