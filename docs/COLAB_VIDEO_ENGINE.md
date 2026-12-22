@@ -1,5 +1,7 @@
 # NOSHAAB Studio — Google Colab GPU video engine
 
+The optional stock-footage workflow is inspired by [MoneyPrinterTurbo](https://github.com/harry0703/MoneyPrinterTurbo), an MIT-licensed open-source project. NOSHAAB uses a small independent Pexels/FFmpeg adapter rather than bundling MoneyPrinterTurbo's full Streamlit/Python application into the Render API.
+
 ## Production queue worker (recommended)
 
 Use the production-ready Colab notebook:
