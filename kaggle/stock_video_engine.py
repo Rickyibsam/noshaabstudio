@@ -19,6 +19,8 @@ import requests
 
 
 PEXELS_SEARCH_URL = "https://api.pexels.com/v1/videos/search"
+PIXABAY_SEARCH_URL = "https://pixabay.com/api/videos/"
+COVERR_SEARCH_URL = "https://api.coverr.co/videos"
 MAX_CLIPS = 60
 MAX_DOWNLOAD_BYTES = 180 * 1024 * 1024
 STOP_WORDS = {
@@ -70,6 +72,8 @@ def build_search_terms(title: str, script: str, count: int) -> list[str]:
 
 
 class PexelsStockEngine:
+    provider_name = "pexels"
+    allowed_download_hosts = ("pexels.com",)
     def __init__(
         self,
         api_key: str,
@@ -129,7 +133,7 @@ class PexelsStockEngine:
     def _download(self, url: str, destination: Path) -> None:
         parsed = urlparse(url)
         hostname = (parsed.hostname or "").lower()
-        if parsed.scheme != "https" or not (hostname == "pexels.com" or hostname.endswith(".pexels.com")):
+        if parsed.scheme != "https" or not any(hostname == domain or hostname.endswith("." + domain) for domain in self.allowed_download_hosts):
             raise StockVideoError("Pexels returned a media URL outside its trusted HTTPS CDN.")
         total = 0
         with requests.get(url, stream=True, timeout=(20, 120)) as response:
@@ -198,7 +202,7 @@ class PexelsStockEngine:
                 raise StockVideoError(f"FFmpeg failed to prepare stock clip {index + 1}.")
             rendered.append(clip_path)
             sources.append({
-                "provider": "pexels",
+                "provider": self.provider_name,
                 "asset_id": str(video.get("id") or ""),
                 "source_page": str(video.get("url") or ""),
                 "creator": str((video.get("user") or {}).get("name") or ""),
@@ -229,3 +233,89 @@ class PexelsStockEngine:
             json.dumps(sources, ensure_ascii=False, indent=2), encoding="utf-8"
         )
         return sources
+
+class PixabayStockEngine(PexelsStockEngine):
+    """Pixabay video API adapter; uses the same bounded FFmpeg render pipeline."""
+    provider_name = "pixabay"
+    allowed_download_hosts = ("pixabay.com",)
+
+    def __init__(self, api_key: str, ffmpeg: str | None = None, session: requests.Session | None = None):
+        super().__init__(api_key, ffmpeg=ffmpeg, session=session)
+        self.session.headers.pop("Authorization", None)
+
+    def _search(self, query: str, portrait: bool) -> dict:
+        response = self.session.get(
+            PIXABAY_SEARCH_URL,
+            params={
+                "key": self.api_key, "q": query[:100], "per_page": 20,
+                "safesearch": "true", "min_width": 360 if portrait else 640,
+                "min_height": 640 if portrait else 360, "order": "popular",
+            },
+            timeout=(20, 45),
+        )
+        response.raise_for_status()
+        payload = response.json()
+        hits = payload.get("hits") if isinstance(payload, dict) else None
+        if not isinstance(hits, list):
+            raise StockVideoError("Pixabay returned an unsupported video-search response.")
+        videos = []
+        for hit in hits:
+            if not isinstance(hit, dict):
+                continue
+            files = []
+            for quality in ("large", "medium", "small", "tiny"):
+                item = hit.get(quality)
+                if isinstance(item, dict) and item.get("url"):
+                    files.append({
+                        "width": item.get("width"), "height": item.get("height"),
+                        "link": item.get("url"),
+                    })
+            videos.append({
+                "id": hit.get("id"), "duration": hit.get("duration"),
+                "url": hit.get("pageURL"), "user": {"name": hit.get("user")},
+                "video_files": files,
+            })
+        return {"videos": videos}
+
+
+class CoverrStockEngine(PexelsStockEngine):
+    """Coverr free Demo API adapter with required app-level attribution."""
+    provider_name = "coverr"
+    allowed_download_hosts = ("coverr.co",)
+
+    def __init__(self, api_key: str, ffmpeg: str | None = None, session: requests.Session | None = None):
+        super().__init__(api_key, ffmpeg=ffmpeg, session=session)
+        self.session.headers.pop("Authorization", None)
+        self.session.headers["x-api-key"] = self.api_key
+
+    def _search(self, query: str, portrait: bool) -> dict:
+        response = self.session.get(
+            COVERR_SEARCH_URL,
+            params={
+                "query": query, "page": 0, "page_size": 20, "urls": "true",
+                "filter": f"is_premium:false,is_vertical:{str(portrait).lower()}",
+            },
+            timeout=(20, 45),
+        )
+        response.raise_for_status()
+        payload = response.json()
+        hits = payload.get("hits") if isinstance(payload, dict) else None
+        if not isinstance(hits, list):
+            raise StockVideoError("Coverr returned an unsupported video-search response.")
+        videos = []
+        for hit in hits:
+            if not isinstance(hit, dict):
+                continue
+            urls = hit.get("urls") if isinstance(hit.get("urls"), dict) else {}
+            link = urls.get("mp4_download") or urls.get("mp4")
+            if not link:
+                continue
+            width, height = hit.get("max_width"), hit.get("max_height")
+            videos.append({
+                "id": hit.get("id"), "duration": hit.get("duration"),
+                "url": f"https://coverr.co/videos/{hit.get('id')}",
+                "user": {"name": "Coverr"},
+                "video_files": [{"width": width, "height": height, "link": link}],
+            })
+        return {"videos": videos}
+
