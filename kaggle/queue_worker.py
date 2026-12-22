@@ -20,6 +20,23 @@ from pathlib import Path
 
 import requests
 
+def _run_async_in_thread(coro) -> None:
+    """Run an async TTS client safely from notebook and script runtimes."""
+    failure: list[BaseException] = []
+
+    def runner() -> None:
+        try:
+            asyncio.run(coro)
+        except BaseException as exc:
+            failure.append(exc)
+
+    thread = threading.Thread(target=runner, daemon=True)
+    thread.start()
+    thread.join()
+    if failure:
+        raise failure[0]
+
+
 API_BASE = os.getenv("NOSHAAB_API_URL", "https://noshaabstudio-api.onrender.com").rstrip("/")
 SUPPORTED = {"visuals", "long_video", "shorts", "voice", "thumbnail"}
 
@@ -353,7 +370,7 @@ class StudioWorker:
                 voice_name = "ur-PK-UzmaNeural" if language_hint in {"ur", "urdu"} else "en-US-AriaNeural"
                 safe_id = re.sub(r"[^a-zA-Z0-9_-]", "", str(job["id"]))
                 edge_output = output_dir / f"{safe_id}.mp3"
-                asyncio.run(edge_tts.Communicate(text[:120000], voice_name).save(str(edge_output)))
+                _run_async_in_thread(edge_tts.Communicate(text[:120000], voice_name).save(str(edge_output)))
                 if edge_output.is_file() and edge_output.stat().st_size > 512:
                     print(f"Natural narration generated with free Edge TTS voice: {voice_name}")
                     return edge_output
