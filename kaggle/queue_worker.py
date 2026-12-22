@@ -59,7 +59,10 @@ class StudioWorker:
         if self._torch is not None:
             if self._torch.cuda.is_available():
                 self._torch.cuda.empty_cache()
+                if hasattr(self._torch.cuda, "ipc_collect"):
+                    self._torch.cuda.ipc_collect()
             self._torch = None
+        gc.collect()
 
     def post_json(self, path: str, payload: dict | None = None, timeout: int = 60) -> dict:
         response = self.session.post(API_BASE + path, json=payload or {}, timeout=timeout)
@@ -335,7 +338,7 @@ class StudioWorker:
         model = whisper.load_model(model_name, device=whisper_device)
         normalized = language.lower()
         language_code = "ur" if normalized in {"ur", "urdu"} else ("en" if normalized in {"en", "english"} else None)
-        result = model.transcribe(str(audio_path), language=language_code, fp16=torch.cuda.is_available())
+        result = model.transcribe(str(audio_path), language=language_code, fp16=(whisper_device == "cuda"))
         segments = result.get("segments") or []
         if not segments:
             raise RuntimeError("Whisper could not create timed subtitle segments.")
