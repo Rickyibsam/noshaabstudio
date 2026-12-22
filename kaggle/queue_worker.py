@@ -100,7 +100,7 @@ class StudioWorker:
         script = self.script_text(job)
         title = str(job.get("title") or "Original story")[:140]
         language = str(job.get("language") or "en")
-        kids_mode = bool(re.search(r"kids|nursery|baby|toddler|preschool|poem|abc|duck|twinkle|wheels on the bus|colors|colours", title + " " + script, re.I))
+        kids_mode = bool(re.search(r"kids|nursery|baby|toddler|preschool|poem|abc|duck|twinkle|wheels on the bus|colors|colours|johnny|yes papa", title + " " + script, re.I))
         headings = list(re.finditer(r"(?im)^\s*SCENE\s+\d+[^\n]*", script))
         sentences = [s.strip() for s in re.split(r"(?<=[.!?؟])\s+|\n+", script) if len(s.strip()) > 12]
         if not sentences:
