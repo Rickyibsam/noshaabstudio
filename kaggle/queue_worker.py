@@ -100,6 +100,7 @@ class StudioWorker:
         script = self.script_text(job)
         title = str(job.get("title") or "Original story")[:140]
         language = str(job.get("language") or "en")
+        kids_mode = bool(re.search(r"kids|nursery|baby|toddler|preschool|poem|abc|duck|twinkle|wheels on the bus|colors|colours", title + " " + script, re.I))
         headings = list(re.finditer(r"(?im)^\s*SCENE\s+\d+[^\n]*", script))
         sentences = [s.strip() for s in re.split(r"(?<=[.!?؟])\s+|\n+", script) if len(s.strip()) > 12]
         if not sentences:
@@ -136,9 +137,16 @@ class StudioWorker:
                 f"Shot {i + 1} of a connected cinematic film, story title: {title}. "
                 f"Visual direction: {chunk}. Maintain consistent character designs, clothing, "
                 "age, facial features and color palette across the sequence. Show visible action "
-                "and emotion, not a still image. Cinematic 3D animation, detailed environment, "
-                "motivated camera movement, natural lighting, coherent anatomy, film-quality "
-                f"composition. Story language: {language}. No text, subtitles, logos or watermark."
+                "and emotion, not a still image. "
+                + (
+                    "Create a joyful, child-safe 3D nursery-rhyme cartoon: adorable toddler and friendly parent characters, "
+                    "rounded expressive faces, bright pastel colors, soft studio lighting, playful toy-filled nursery, "
+                    "gentle simple dancing and clapping, warm positive expressions, safe age-appropriate actions. "
+                    "Keep the exact same character designs, clothing and proportions in every shot. "
+                    if kids_mode else
+                    "Cinematic 3D animation, detailed environment, motivated camera movement, natural lighting, coherent anatomy, film-quality "
+                )
+                + f"composition. Story language: {language}. No text, subtitles, logos or watermark."
             )
             for i, chunk in enumerate(source_chunks)
         ]
