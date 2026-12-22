@@ -52,7 +52,7 @@ Apply `server/migrations/0003_publish_reviews.sql` to the Noshaab Studio Neon da
 - Story Library with local browser draft create/edit/delete/search.
 - Neon Auth sign-up and sign-in foundation.
 - Free anonymous cloud AI story-script generation through OVHcloud AI Endpoints (Qwen), with rate-limit handling; no AI API key or paid AI credits are required for this default script-generation path.
-- Dedicated original Kids Poems / nursery-rhyme writing mode with age-appropriate verses, repeating choruses, scene prompts, and original music briefs.
+- Dedicated Kids & Nursery Rhymes Studio: choose a topic, generate an original age-appropriate script and music brief, build a scene-by-scene storyboard, save the project, and queue visuals, voice, final video and thumbnail jobs. The interface distinguishes previews and queued work from verified generated assets.
 - Browser video exports can include a newly synthesized, royalty-free background music bed with selectable playful, lullaby, adventure, or calm moods. This is a simple generated instrumental layer, not a full AI-composed song.
 - YouTube OAuth and production publishing still require an approved Google OAuth application; video production workers are not yet independent of the existing optional Kaggle worker.
 - YouTube publishing review workflow: select a private media asset and connected channel, prepare metadata, preview the exact video, and submit it for owner approval. The upload route is owner-gated and uses the YouTube resumable upload API.
@@ -65,7 +65,7 @@ Apply `server/migrations/0003_publish_reviews.sql` to the Noshaab Studio Neon da
 
 - Secure workspace membership and cloud story persistence in Neon.
 - Story scene editor and production status workflow.
-- AI voice generation and video rendering integrations.
+- Activate and verify a compatible free GPU worker for ComfyUI image generation and Wan 2.1 video generation; complete the downloadable voice and original singing pipeline; verify final MP4 and thumbnail assets.
 - YouTube OAuth, publishing, and analytics.
 
 ## Database
