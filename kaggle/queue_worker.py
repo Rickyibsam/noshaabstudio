@@ -5,6 +5,7 @@ PRODUCTION_WORKER_TOKEN. No credentials are stored in this file.
 """
 from __future__ import annotations
 
+import asyncio
 import base64
 import gc
 import json
@@ -187,7 +188,47 @@ class StudioWorker:
             for i, chunk in enumerate(source_chunks)
         ]
 
+    def generate_stock_video(self, job: dict, output_dir: Path) -> tuple[Path, str]:
+        """Render stock footage through the optional free Pexels API path."""
+        from stock_video_engine import PexelsStockEngine
+
+        script = self.script_text(job)
+        if not script:
+            raise RuntimeError("The story has no script for stock-footage search.")
+        safe_id = re.sub(r"[^a-zA-Z0-9_-]", "", str(job["id"]))
+        output = output_dir / f"{safe_id}.mp4"
+        # Deliberately over-estimate speech duration so the final narration
+        # validation never has to loop or stretch a short stock montage.
+        estimated_seconds = max(5.0, len(script.split()) / 2.1 + 3.0)
+        ffmpeg = shutil.which("ffmpeg")
+        if not ffmpeg:
+            import imageio_ffmpeg
+            ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+        engine = PexelsStockEngine(os.getenv("NOSHAAB_PEXELS_API_KEY", ""), ffmpeg=ffmpeg)
+        self.progress(job["id"], "running", 5)
+        sources = engine.render(
+            title=str(job.get("title") or "NOSHAAB Studio story"),
+            script=script,
+            output_path=output,
+            duration_seconds=estimated_seconds,
+            portrait=job.get("job_type") == "shorts",
+            progress=lambda value: self.progress(job["id"], "running", value),
+        )
+        print(f"Free Pexels stock-footage render completed: {len(sources)} clips.")
+        print("Stock source attribution:", json.dumps(sources, ensure_ascii=False))
+        return output, "Pexels stock footage / FFmpeg"
+
     def generate_video(self, job: dict, output_dir: Path) -> tuple[Path, str]:
+        engine = os.getenv("NOSHAAB_VIDEO_ENGINE", "auto").strip().lower()
+        pexels_key = os.getenv("NOSHAAB_PEXELS_API_KEY", "").strip()
+        if engine not in {"auto", "wan", "stock"}:
+            raise RuntimeError("NOSHAAB_VIDEO_ENGINE must be auto, wan, or stock.")
+        if engine == "stock" or (engine == "auto" and pexels_key):
+            if not pexels_key:
+                raise RuntimeError("Stock mode requires the free PEXELS_API_KEY Colab Secret.")
+            return self.generate_stock_video(job, output_dir)
+        if engine == "auto" and not pexels_key:
+            print("No Pexels key configured; keeping the existing Wan GPU engine.")
         try:
             import torch
             from diffusers import WanPipeline
@@ -301,7 +342,25 @@ class StudioWorker:
         if not text:
             raise RuntimeError("The story has no narration text.")
         self.progress(job["id"], "running", 12)
-        # Local open-source TTS; no paid voice API or network service.
+        # MoneyPrinterTurbo-inspired natural voice option: Edge TTS is free
+        # and keyless. If the service/package is unavailable, retain the
+        # existing local eSpeak-NG fallback without blocking the job.
+        tts_provider = os.getenv("NOSHAAB_TTS_PROVIDER", "edge").strip().lower()
+        if tts_provider in {"edge", "auto"}:
+            try:
+                import edge_tts
+                language_hint = str(job.get("language") or "en").lower()
+                voice_name = "ur-PK-UzmaNeural" if language_hint in {"ur", "urdu"} else "en-US-AriaNeural"
+                safe_id = re.sub(r"[^a-zA-Z0-9_-]", "", str(job["id"]))
+                edge_output = output_dir / f"{safe_id}.mp3"
+                asyncio.run(edge_tts.Communicate(text[:120000], voice_name).save(str(edge_output)))
+                if edge_output.is_file() and edge_output.stat().st_size > 512:
+                    print(f"Natural narration generated with free Edge TTS voice: {voice_name}")
+                    return edge_output
+                raise RuntimeError("Edge TTS returned an empty audio file.")
+            except Exception as edge_error:
+                print(f"Edge TTS unavailable; falling back to local eSpeak-NG ({type(edge_error).__name__}).")
+        # Local open-source TTS fallback; no paid voice API or network service.
         check = subprocess.run(["bash", "-lc", "command -v espeak-ng"], capture_output=True, text=True)
         if check.returncode != 0:
             subprocess.run(["apt-get", "update", "-qq"], check=True)
