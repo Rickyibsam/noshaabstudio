@@ -1,41 +1,48 @@
-# Noshaab Studio — Google Colab video engine
+# NOSHAAB Studio — Google Colab GPU video engine
 
-The Colab-first Wan 2.1 notebook is:
+## Production queue worker (recommended)
 
-- [Open notebook in Google Colab](https://colab.research.google.com/github/Rickyibsam/noshaabstudio/blob/main/colab/noshaabstudio_wan_t2v_colab.ipynb)
-- Repository file: `colab/noshaabstudio_wan_t2v_colab.ipynb`
+Use the production-ready Colab notebook:
 
-## Run
+- [Open NOSHAAB Studio Colab queue worker](https://colab.research.google.com/github/Rickyibsam/noshaabstudio/blob/main/colab/noshaabstudio_colab_queue_worker.ipynb)
+- Repository notebook: `colab/noshaabstudio_colab_queue_worker.ipynb`
 
-1. Open the notebook using the Colab link above.
-2. In Colab choose **Runtime → Change runtime type → T4 GPU** (or another GPU offered to the account), then Save.
-3. Run all cells from top to bottom.
-4. Change `PROMPT`, `FRAMES`, and `STEPS` in the configuration cell as needed.
-5. The final cell downloads `noshaabstudio-output.mp4`.
+This notebook runs the same queue pipeline as the Kaggle worker, adapted for Google Colab Secrets and paths:
 
-## Requirements and limits
+1. Checks that a CUDA GPU is attached.
+2. Clones the current public repository and installs open-source dependencies.
+3. Reads `PRODUCTION_WORKER_TOKEN` from Colab Secrets (never from notebook source).
+4. Calls the API worker-authentication endpoint before claiming any job.
+5. Claims at most one queued job by default.
+6. For `shorts` and `long_video`, generates multiple Wan 2.1 shots, creates local eSpeak-NG narration, generates timed Whisper SRT captions, and assembles a final H.264/AAC MP4 with FFmpeg.
+7. Validates the final media metadata and uploads it to the private Studio media library. The API rejects short-video/long-video uploads without the required dimensions and audio stream.
 
-- Uses `Wan-AI/Wan2.1-T2V-1.3B-Diffusers` through Diffusers.
-- No Kaggle, paid API, Seedance, or platform credentials are required.
-- The public model weights and Python packages are downloaded at runtime; Internet access is needed.
-- A GPU runtime is required. Google Colab free GPU availability, quotas, and session duration are controlled by Google and are not guaranteed.
-- First-time model download can take several GB of storage and time.
-- If GPU memory is insufficient, restart the runtime and reduce frames and inference steps. Do not purchase credits.
-- Output is written to temporary `/content/noshaabstudio-output.mp4` and downloaded through the browser.
-- This is a manually started, temporary generation notebook, **not** an always-on production queue worker. Connecting a GitHub repository to Colab does not automatically start GPU inference or connect the notebook to the Studio's production queue.
+### One-time secure setup
 
-## Honest validation status
+- Render API must contain `PRODUCTION_WORKER_TOKEN` (the current Render service environment lists this key).
+- Add the exact same value to Google Colab → Secrets as `PRODUCTION_WORKER_TOKEN`, and enable notebook access to that secret.
+- Never paste the token in a cell, notebook output, GitHub, or chat.
+- Open the notebook, select a GPU runtime, and run the cells top to bottom.
+- Queue one `shorts` or `long_video` job in NOSHAAB Studio before running the final worker cell.
 
-The notebook structure and repository changes are prepared in GitHub. Actual Wan inference is only verified after a successful run in a live Colab GPU session; GitHub CI cannot prove that Google has allocated a GPU or that model inference completed.
+Colab GPU availability, quota, and session length are controlled by Google. A connected GitHub repository does not allocate a GPU or start a Colab runtime automatically.
 
+## Standalone Wan test notebook
 
-## Optional Studio API queue worker
+The original standalone inference notebook remains available:
 
-The notebook includes an optional worker cell after model loading and standalone generation. It is disabled by default. To connect it:
+- [Open standalone Wan 2.1 notebook](https://colab.research.google.com/github/Rickyibsam/noshaabstudio/blob/main/colab/noshaabstudio_wan_t2v_colab.ipynb)
+- It creates a short raw Wan MP4 for model/inference experiments. It is not the production queue worker and does not add narration or subtitles.
 
-1. Configure the same `PRODUCTION_WORKER_TOKEN` as a secret on the Render API service and in Colab Secrets. Do not commit or paste the token into notebook code.
-2. Run the install, GPU check, configuration, and model-load cells.
-3. Set `RUN_API_WORKER = True` in the optional worker cell and run that cell only when a real queued job is ready to be claimed.
-4. The worker claims one `shorts` or `long_video` job, generates one Wan clip, uploads raw MP4 bytes, and reports completion.
+## Media and voice limitations
 
-This is an initial integration, not a complete production video pipeline: multi-scene long-form assembly, narration, music, SFX, retries/lease heartbeats, and continuous worker availability are not implemented. Do not enable it until the Render worker token is configured and an appropriate test job is queued.
+- Wan 2.1 T2V 1.3B is the open video model; inference requires a GPU and several GB of model downloads.
+- Narration uses local eSpeak-NG. It is functional synthetic speech, not premium natural voice acting.
+- Whisper generates timed SRT subtitles; FFmpeg burns captions into the final MP4 and muxes narration.
+- Background music is omitted unless a licensed music file is explicitly configured.
+- Character lip-sync is not implemented or claimed.
+- No paid video API or credits are required. Free GPU availability is not guaranteed.
+
+## Validation status
+
+Repository code and notebook structure can be validated by GitHub CI. A genuine production run is only confirmed when Colab allocates a GPU, Wan inference completes, the worker authenticates and claims a queued job, and the final MP4 is uploaded and passes server-side media validation. GitHub CI cannot prove that an external Colab session ran.
