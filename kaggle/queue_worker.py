@@ -5,6 +5,7 @@ PRODUCTION_WORKER_TOKEN. No credentials are stored in this file.
 """
 from __future__ import annotations
 
+import asyncio
 import base64
 import gc
 import json
@@ -18,6 +19,23 @@ import threading
 from pathlib import Path
 
 import requests
+
+def _run_async_in_thread(coro) -> None:
+    """Run an async TTS client safely from notebook and script runtimes."""
+    failure: list[BaseException] = []
+
+    def runner() -> None:
+        try:
+            asyncio.run(coro)
+        except BaseException as exc:
+            failure.append(exc)
+
+    thread = threading.Thread(target=runner, daemon=True)
+    thread.start()
+    thread.join()
+    if failure:
+        raise failure[0]
+
 
 API_BASE = os.getenv("NOSHAAB_API_URL", "https://noshaabstudio-api.onrender.com").rstrip("/")
 SUPPORTED = {"visuals", "long_video", "shorts", "voice", "thumbnail"}
@@ -187,7 +205,63 @@ class StudioWorker:
             for i, chunk in enumerate(source_chunks)
         ]
 
+    def generate_stock_video(self, job: dict, output_dir: Path, provider: str, api_key: str) -> tuple[Path, str]:
+        """Render licensed stock footage using a MoneyPrinterTurbo-style provider adapter."""
+        from stock_video_engine import CoverrStockEngine, PexelsStockEngine, PixabayStockEngine
+
+        script = self.script_text(job)
+        if not script:
+            raise RuntimeError("The story has no script for stock-footage search.")
+        safe_id = re.sub(r"[^a-zA-Z0-9_-]", "", str(job["id"]))
+        output = output_dir / f"{safe_id}.mp4"
+        estimated_seconds = max(5.0, len(script.split()) / 2.1 + 3.0)
+        ffmpeg = shutil.which("ffmpeg")
+        if not ffmpeg:
+            import imageio_ffmpeg
+            ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+        engine_class = {
+            "pexels": PexelsStockEngine,
+            "pixabay": PixabayStockEngine,
+            "coverr": CoverrStockEngine,
+        }[provider]
+        engine = engine_class(api_key, ffmpeg=ffmpeg)
+        self.progress(job["id"], "running", 5)
+        sources = engine.render(
+            title=str(job.get("title") or "NOSHAAB Studio story"),
+            script=script,
+            output_path=output,
+            duration_seconds=estimated_seconds,
+            portrait=job.get("job_type") == "shorts",
+            progress=lambda value: self.progress(job["id"], "running", value),
+        )
+        print(f"Free {provider.title()} stock-footage render completed: {len(sources)} clips.")
+        print("Stock source attribution:", json.dumps(sources, ensure_ascii=False))
+        return output, f"{provider.title()} stock footage / FFmpeg"
+
     def generate_video(self, job: dict, output_dir: Path) -> tuple[Path, str]:
+        engine = os.getenv("NOSHAAB_VIDEO_ENGINE", "auto").strip().lower()
+        preferred = os.getenv("NOSHAAB_STOCK_PROVIDER", "auto").strip().lower()
+        if engine not in {"auto", "wan", "stock"}:
+            raise RuntimeError("NOSHAAB_VIDEO_ENGINE must be auto, wan, or stock.")
+        providers = {
+            "coverr": ("NOSHAAB_COVERR_API_KEY",),
+            "pixabay": ("NOSHAAB_PIXABAY_API_KEY",),
+            "pexels": ("NOSHAAB_PEXELS_API_KEY",),
+        }
+        if preferred not in {"auto", *providers.keys()}:
+            raise RuntimeError("NOSHAAB_STOCK_PROVIDER must be auto, pexels, pixabay, or coverr.")
+        available = [(name, os.getenv(envs[0], "").strip()) for name, envs in providers.items()]
+        available = [(name, key) for name, key in available if key]
+        if preferred != "auto":
+            available = [(name, key) for name, key in available if name == preferred]
+        if engine == "stock" and not available:
+            raise RuntimeError("Stock mode needs a configured free provider key: COVERR_API_KEY, PIXABAY_API_KEY, or PEXELS_API_KEY.")
+        if engine == "stock" or (engine == "auto" and available):
+            provider, api_key = available[0]
+            return self.generate_stock_video(job, output_dir, provider, api_key)
+        if engine == "auto":
+            print("No stock-provider key configured; keeping the existing Wan GPU engine.")
+
         try:
             import torch
             from diffusers import WanPipeline
@@ -301,7 +375,25 @@ class StudioWorker:
         if not text:
             raise RuntimeError("The story has no narration text.")
         self.progress(job["id"], "running", 12)
-        # Local open-source TTS; no paid voice API or network service.
+        # MoneyPrinterTurbo-inspired natural voice option: Edge TTS is free
+        # and keyless. If the service/package is unavailable, retain the
+        # existing local eSpeak-NG fallback without blocking the job.
+        tts_provider = os.getenv("NOSHAAB_TTS_PROVIDER", "edge").strip().lower()
+        if tts_provider in {"edge", "auto"}:
+            try:
+                import edge_tts
+                language_hint = str(job.get("language") or "en").lower()
+                voice_name = "ur-PK-UzmaNeural" if language_hint in {"ur", "urdu"} else "en-US-AriaNeural"
+                safe_id = re.sub(r"[^a-zA-Z0-9_-]", "", str(job["id"]))
+                edge_output = output_dir / f"{safe_id}.mp3"
+                _run_async_in_thread(edge_tts.Communicate(text[:120000], voice_name).save(str(edge_output)))
+                if edge_output.is_file() and edge_output.stat().st_size > 512:
+                    print(f"Natural narration generated with free Edge TTS voice: {voice_name}")
+                    return edge_output
+                raise RuntimeError("Edge TTS returned an empty audio file.")
+            except Exception as edge_error:
+                print(f"Edge TTS unavailable; falling back to local eSpeak-NG ({type(edge_error).__name__}).")
+        # Local open-source TTS fallback; no paid voice API or network service.
         check = subprocess.run(["bash", "-lc", "command -v espeak-ng"], capture_output=True, text=True)
         if check.returncode != 0:
             subprocess.run(["apt-get", "update", "-qq"], check=True)
