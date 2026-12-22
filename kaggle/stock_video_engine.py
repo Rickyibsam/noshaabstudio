@@ -19,7 +19,7 @@ import requests
 
 
 PEXELS_SEARCH_URL = "https://api.pexels.com/videos/search"
-MAX_CLIPS = 30
+MAX_CLIPS = 60
 MAX_DOWNLOAD_BYTES = 180 * 1024 * 1024
 STOP_WORDS = {
     "about", "after", "again", "along", "also", "among", "and", "are", "around",
@@ -131,7 +131,7 @@ class PexelsStockEngine:
         if parsed.scheme != "https" or not parsed.hostname:
             raise StockVideoError("Pexels returned an unsafe media URL.")
         total = 0
-        with self.session.get(url, stream=True, timeout=(20, 120)) as response:
+        with requests.get(url, stream=True, timeout=(20, 120)) as response:
             response.raise_for_status()
             with destination.open("wb") as output:
                 for chunk in response.iter_content(chunk_size=1024 * 1024):
