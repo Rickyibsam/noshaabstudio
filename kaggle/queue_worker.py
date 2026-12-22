@@ -205,23 +205,26 @@ class StudioWorker:
             for i, chunk in enumerate(source_chunks)
         ]
 
-    def generate_stock_video(self, job: dict, output_dir: Path) -> tuple[Path, str]:
-        """Render stock footage through the optional free Pexels API path."""
-        from stock_video_engine import PexelsStockEngine
+    def generate_stock_video(self, job: dict, output_dir: Path, provider: str, api_key: str) -> tuple[Path, str]:
+        """Render licensed stock footage using a MoneyPrinterTurbo-style provider adapter."""
+        from stock_video_engine import CoverrStockEngine, PexelsStockEngine, PixabayStockEngine
 
         script = self.script_text(job)
         if not script:
             raise RuntimeError("The story has no script for stock-footage search.")
         safe_id = re.sub(r"[^a-zA-Z0-9_-]", "", str(job["id"]))
         output = output_dir / f"{safe_id}.mp4"
-        # Deliberately over-estimate speech duration so the final narration
-        # validation never has to loop or stretch a short stock montage.
         estimated_seconds = max(5.0, len(script.split()) / 2.1 + 3.0)
         ffmpeg = shutil.which("ffmpeg")
         if not ffmpeg:
             import imageio_ffmpeg
             ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
-        engine = PexelsStockEngine(os.getenv("NOSHAAB_PEXELS_API_KEY", ""), ffmpeg=ffmpeg)
+        engine_class = {
+            "pexels": PexelsStockEngine,
+            "pixabay": PixabayStockEngine,
+            "coverr": CoverrStockEngine,
+        }[provider]
+        engine = engine_class(api_key, ffmpeg=ffmpeg)
         self.progress(job["id"], "running", 5)
         sources = engine.render(
             title=str(job.get("title") or "NOSHAAB Studio story"),
@@ -231,21 +234,34 @@ class StudioWorker:
             portrait=job.get("job_type") == "shorts",
             progress=lambda value: self.progress(job["id"], "running", value),
         )
-        print(f"Free Pexels stock-footage render completed: {len(sources)} clips.")
+        print(f"Free {provider.title()} stock-footage render completed: {len(sources)} clips.")
         print("Stock source attribution:", json.dumps(sources, ensure_ascii=False))
-        return output, "Pexels stock footage / FFmpeg"
+        return output, f"{provider.title()} stock footage / FFmpeg"
 
     def generate_video(self, job: dict, output_dir: Path) -> tuple[Path, str]:
         engine = os.getenv("NOSHAAB_VIDEO_ENGINE", "auto").strip().lower()
-        pexels_key = os.getenv("NOSHAAB_PEXELS_API_KEY", "").strip()
+        preferred = os.getenv("NOSHAAB_STOCK_PROVIDER", "auto").strip().lower()
         if engine not in {"auto", "wan", "stock"}:
             raise RuntimeError("NOSHAAB_VIDEO_ENGINE must be auto, wan, or stock.")
-        if engine == "stock" or (engine == "auto" and pexels_key):
-            if not pexels_key:
-                raise RuntimeError("Stock mode requires the free PEXELS_API_KEY Colab Secret.")
-            return self.generate_stock_video(job, output_dir)
-        if engine == "auto" and not pexels_key:
-            print("No Pexels key configured; keeping the existing Wan GPU engine.")
+        providers = {
+            "coverr": ("NOSHAAB_COVERR_API_KEY",),
+            "pixabay": ("NOSHAAB_PIXABAY_API_KEY",),
+            "pexels": ("NOSHAAB_PEXELS_API_KEY",),
+        }
+        if preferred not in {"auto", *providers.keys()}:
+            raise RuntimeError("NOSHAAB_STOCK_PROVIDER must be auto, pexels, pixabay, or coverr.")
+        available = [(name, os.getenv(envs[0], "").strip()) for name, envs in providers.items()]
+        available = [(name, key) for name, key in available if key]
+        if preferred != "auto":
+            available = [(name, key) for name, key in available if name == preferred]
+        if engine == "stock" and not available:
+            raise RuntimeError("Stock mode needs a configured free provider key: COVERR_API_KEY, PIXABAY_API_KEY, or PEXELS_API_KEY.")
+        if engine == "stock" or (engine == "auto" and available):
+            provider, api_key = available[0]
+            return self.generate_stock_video(job, output_dir, provider, api_key)
+        if engine == "auto":
+            print("No stock-provider key configured; keeping the existing Wan GPU engine.")
+
         try:
             import torch
             from diffusers import WanPipeline
