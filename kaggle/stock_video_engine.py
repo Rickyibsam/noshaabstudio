@@ -18,7 +18,7 @@ from urllib.parse import urlparse
 import requests
 
 
-PEXELS_SEARCH_URL = "https://api.pexels.com/videos/search"
+PEXELS_SEARCH_URL = "https://api.pexels.com/v1/videos/search"
 MAX_CLIPS = 60
 MAX_DOWNLOAD_BYTES = 180 * 1024 * 1024
 STOP_WORDS = {
