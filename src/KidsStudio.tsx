@@ -68,8 +68,7 @@ export default function KidsStudio() {
       if (!story?.id) throw new Error("Cloud story save is unavailable. Your script remains on this screen; no jobs were queued.");
       setSavedStoryId(story.id);
       const types: ProductionJob["job_type"][] = ["visuals","voice","long_video","thumbnail"];
-      const created: ProductionJob[] = [];
-      for (const type of types) created.push(await createProductionJob(story.id,type));
+      for (const type of types) await createProductionJob(story.id,type);
       const latest = await getProductionJobs();
       setJobs(latest);
       setNotice("Saved to the cloud library and queued visuals, voice, final video and thumbnail. A compatible GPU worker must be online to complete these jobs.");
