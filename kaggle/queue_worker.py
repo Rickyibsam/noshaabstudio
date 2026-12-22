@@ -23,13 +23,21 @@ SUPPORTED = {"visuals", "long_video", "shorts", "voice", "thumbnail"}
 
 
 def get_worker_token() -> str:
+    # Colab and other managed runtimes pass secrets through environment variables.
+    token = os.getenv("NOSHAAB_WORKER_TOKEN", "").strip()
+    if token:
+        return token
+    # Backward-compatible Kaggle Notebook Secrets support.
     try:
         from kaggle_secrets import UserSecretsClient
         token = UserSecretsClient().get_secret("NOSHAAB_WORKER_TOKEN")
     except Exception as exc:
-        raise RuntimeError("Add NOSHAAB_WORKER_TOKEN in Kaggle Notebook Secrets before running.") from exc
+        raise RuntimeError(
+            "Set NOSHAAB_WORKER_TOKEN securely in the runtime environment, "
+            "or add the Kaggle Notebook Secret NOSHAAB_WORKER_TOKEN."
+        ) from exc
     if not token:
-        raise RuntimeError("Kaggle Secret NOSHAAB_WORKER_TOKEN is empty.")
+        raise RuntimeError("Worker token secret NOSHAAB_WORKER_TOKEN is empty.")
     return token
 
 
@@ -56,6 +64,16 @@ class StudioWorker:
         response = self.session.post(API_BASE + path, json=payload or {}, timeout=timeout)
         response.raise_for_status()
         return response.json()
+
+    def authenticate(self) -> None:
+        response = self.session.get(
+            API_BASE + "/internal/production/jobs/auth-check", timeout=30
+        )
+        response.raise_for_status()
+        result = response.json()
+        if result.get("authenticated") is not True:
+            raise RuntimeError("Studio API rejected the production worker token.")
+        print("Studio API worker authentication: PASS", flush=True)
 
     def claim(self) -> dict | None:
         return self.post_json("/internal/production/jobs/claim").get("job")
@@ -409,7 +427,8 @@ class StudioWorker:
 
 def main() -> None:
     worker = StudioWorker(get_worker_token())
-    output_dir = Path("/kaggle/working/noshaabstudio")
+    worker.authenticate()
+    output_dir = Path(os.getenv("NOSHAAB_OUTPUT_DIR", "/kaggle/working/noshaabstudio"))
     output_dir.mkdir(parents=True, exist_ok=True)
     max_jobs = max(1, min(4, int(os.getenv("NOSHAAB_MAX_JOBS", "4"))))
     processed = 0
