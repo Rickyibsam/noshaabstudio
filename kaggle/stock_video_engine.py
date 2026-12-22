@@ -101,7 +101,7 @@ class PexelsStockEngine:
         minimum_width, minimum_height = (360, 640) if portrait else (640, 360)
         candidates: list[tuple[int, dict, dict]] = []
         for video in payload.get("videos", []):
-            if not isinstance(video, dict) or float(video.get("duration") or 0) < 3:
+            if not isinstance(video, dict) or float(video.get("duration") or 0) < 5:
                 continue
             files = video.get("video_files")
             if not isinstance(files, list):
