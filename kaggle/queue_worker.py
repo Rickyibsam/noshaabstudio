@@ -6,6 +6,7 @@ PRODUCTION_WORKER_TOKEN. No credentials are stored in this file.
 from __future__ import annotations
 
 import base64
+import gc
 import json
 import math
 import os
@@ -219,8 +220,11 @@ class StudioWorker:
             heartbeat = threading.Thread(target=keep_model_load_alive, daemon=True)
             heartbeat.start()
             try:
+                # Reduce peak host-RAM usage while loading model weights.
                 pipe = WanPipeline.from_pretrained(
-                    "Wan-AI/Wan2.1-T2V-1.3B-Diffusers", torch_dtype=torch.float16
+                    "Wan-AI/Wan2.1-T2V-1.3B-Diffusers",
+                    torch_dtype=torch.float16,
+                    low_cpu_mem_usage=True,
                 )
                 if hasattr(pipe, "enable_model_cpu_offload"):
                     pipe.enable_model_cpu_offload()
@@ -251,10 +255,16 @@ class StudioWorker:
                     generator=torch.Generator(device="cuda").manual_seed(4200 + index),
                 )
                 clip = work_dir / f"shot_{index + 1:02d}.mp4"
-                export_to_video(result.frames[0], str(clip), fps=16)
+                # Export one shot at a time, then release every frame reference.
+                frames = result.frames[0]
+                export_to_video(frames, str(clip), fps=16)
                 clips.append(clip)
+                del frames
                 del result
+                gc.collect()
                 torch.cuda.empty_cache()
+                if hasattr(torch.cuda, "ipc_collect"):
+                    torch.cuda.ipc_collect()
 
             # Re-encode and join shots into one continuous MP4 for reliable playback.
             concat_file = work_dir / "concat.txt"
@@ -315,7 +325,14 @@ class StudioWorker:
             import torch
             import whisper
         model_name = os.getenv("NOSHAAB_WHISPER_MODEL", "tiny")
-        model = whisper.load_model(model_name, device="cuda" if torch.cuda.is_available() else "cpu")
+        # Keep Whisper on CPU by default so it cannot compete with diffusion for VRAM.
+        whisper_device = os.getenv("NOSHAAB_WHISPER_DEVICE", "cpu").strip().lower()
+        if whisper_device not in {"cpu", "cuda"}:
+            whisper_device = "cpu"
+        if whisper_device == "cuda" and not torch.cuda.is_available():
+            print("Whisper CUDA requested but unavailable; falling back to CPU.")
+            whisper_device = "cpu"
+        model = whisper.load_model(model_name, device=whisper_device)
         normalized = language.lower()
         language_code = "ur" if normalized in {"ur", "urdu"} else ("en" if normalized in {"en", "english"} else None)
         result = model.transcribe(str(audio_path), language=language_code, fp16=torch.cuda.is_available())
@@ -326,6 +343,9 @@ class StudioWorker:
         output = output_dir / f"{safe_id}.srt"
         output.write_text(format_srt(segments), encoding="utf-8")
         del model
+        gc.collect()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
         return output
 
     def render_final_media(self, job: dict, raw_video: Path, output_dir: Path) -> Path:
@@ -400,6 +420,9 @@ class StudioWorker:
             if kind in {"visuals", "long_video", "shorts"}:
                 raw_video, gpu = self.generate_video(job, output_dir)
                 print(f"Video generated on {gpu}")
+                # Free Wan weights before TTS, Whisper and final FFmpeg assembly.
+                self.release_video_pipeline()
+                gc.collect()
                 if kind in {"long_video", "shorts"}:
                     output = self.render_final_media(job, raw_video, output_dir)
                 else:
