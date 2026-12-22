@@ -128,8 +128,9 @@ class PexelsStockEngine:
 
     def _download(self, url: str, destination: Path) -> None:
         parsed = urlparse(url)
-        if parsed.scheme != "https" or not parsed.hostname:
-            raise StockVideoError("Pexels returned an unsafe media URL.")
+        hostname = (parsed.hostname or "").lower()
+        if parsed.scheme != "https" or not (hostname == "pexels.com" or hostname.endswith(".pexels.com")):
+            raise StockVideoError("Pexels returned a media URL outside its trusted HTTPS CDN.")
         total = 0
         with requests.get(url, stream=True, timeout=(20, 120)) as response:
             response.raise_for_status()
