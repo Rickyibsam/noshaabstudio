@@ -32,6 +32,17 @@ class StockVideoEngineTests(unittest.TestCase):
         self.assertEqual(selected[1]["width"], 720)
         self.assertEqual(selected[1]["height"], 1280)
 
+    @unittest.mock.patch("kaggle.stock_video_engine.requests.get")
+    def test_download_does_not_forward_pexels_api_key_to_cdn(self, get):
+        response = get.return_value.__enter__.return_value
+        response.iter_content.return_value = [b"x" * 2048]
+        engine = PexelsStockEngine("private-pexels-key")
+        with __import__("tempfile").TemporaryDirectory() as directory:
+            destination = __import__("pathlib").Path(directory) / "clip.mp4"
+            engine._download("https://videos.pexels.com/clip.mp4", destination)
+        self.assertNotIn("headers", get.call_args.kwargs)
+        self.assertNotIn("private-pexels-key", str(get.call_args))
+
     def test_rejects_wrong_orientation(self):
         payload = {
             "videos": [{
