@@ -37,6 +37,20 @@ class StudioWorker:
     def __init__(self, token: str):
         self.session = requests.Session()
         self.session.headers.update({"Authorization": f"Bearer {token}"})
+        # Keep the large Wan model loaded across jobs in the same Kaggle session.
+        # Re-downloading/reloading it for every queued video wastes GPU time.
+        self._video_pipe = None
+        self._torch = None
+
+    def release_video_pipeline(self) -> None:
+        """Release the cached video model before the Kaggle session exits."""
+        if self._video_pipe is not None:
+            del self._video_pipe
+            self._video_pipe = None
+        if self._torch is not None:
+            if self._torch.cuda.is_available():
+                self._torch.cuda.empty_cache()
+            self._torch = None
 
     def post_json(self, path: str, payload: dict | None = None, timeout: int = 60) -> dict:
         response = self.session.post(API_BASE + path, json=payload or {}, timeout=timeout)
@@ -172,31 +186,36 @@ class StudioWorker:
         work_dir.mkdir(parents=True, exist_ok=True)
         prompts = self.scene_prompts(job)
         self.progress(job["id"], "running", 5)
-        # Model weights can take several minutes to load on a free Kaggle session.
-        # Keep the job lease alive without changing its visible progress.
-        heartbeat_stop = threading.Event()
-        def keep_model_load_alive() -> None:
-            while not heartbeat_stop.wait(60):
-                try:
-                    self.progress(job["id"], "running", 5)
-                    print("Wan 2.1 is still loading; production job remains active.")
-                except Exception as heartbeat_error:
-                    print("Progress heartbeat warning:", heartbeat_error)
-        heartbeat = threading.Thread(target=keep_model_load_alive, daemon=True)
-        heartbeat.start()
-        try:
-            pipe = WanPipeline.from_pretrained(
-                "Wan-AI/Wan2.1-T2V-1.3B-Diffusers", torch_dtype=torch.float16
-            )
-        finally:
-            heartbeat_stop.set()
-            heartbeat.join(timeout=3)
-        if hasattr(pipe, "enable_model_cpu_offload"):
-            pipe.enable_model_cpu_offload()
-        else:
-            pipe.to("cuda")
-        if hasattr(pipe, "enable_vae_tiling"):
-            pipe.enable_vae_tiling()
+        pipe = self._video_pipe
+        if pipe is None:
+            # Model weights can take several minutes to load on a free Kaggle session.
+            # Keep the job lease alive without changing its visible progress.
+            heartbeat_stop = threading.Event()
+            def keep_model_load_alive() -> None:
+                while not heartbeat_stop.wait(60):
+                    try:
+                        self.progress(job["id"], "running", 5)
+                        print("Wan 2.1 is still loading; production job remains active.")
+                    except Exception as heartbeat_error:
+                        print("Progress heartbeat warning:", heartbeat_error)
+            heartbeat = threading.Thread(target=keep_model_load_alive, daemon=True)
+            heartbeat.start()
+            try:
+                pipe = WanPipeline.from_pretrained(
+                    "Wan-AI/Wan2.1-T2V-1.3B-Diffusers", torch_dtype=torch.float16
+                )
+                if hasattr(pipe, "enable_model_cpu_offload"):
+                    pipe.enable_model_cpu_offload()
+                else:
+                    pipe.to("cuda")
+                if hasattr(pipe, "enable_vae_tiling"):
+                    pipe.enable_vae_tiling()
+                self._video_pipe = pipe
+                self._torch = torch
+                print("Wan 2.1 model cached for subsequent video jobs in this Kaggle session.")
+            finally:
+                heartbeat_stop.set()
+                heartbeat.join(timeout=3)
 
         clips: list[Path] = []
         try:
@@ -235,7 +254,8 @@ class StudioWorker:
                 check=True, capture_output=True, text=True
             )
         finally:
-            del pipe
+            # Keep the model resident for the next claimed video job. Per-shot
+            # intermediates are still released below to limit peak VRAM use.
             torch.cuda.empty_cache()
         if not output.exists() or output.stat().st_size < 1024:
             raise RuntimeError("Video render did not produce a valid MP4 file.")
@@ -393,10 +413,13 @@ def main() -> None:
     output_dir.mkdir(parents=True, exist_ok=True)
     max_jobs = max(1, min(4, int(os.getenv("NOSHAAB_MAX_JOBS", "4"))))
     processed = 0
-    while processed < max_jobs:
-        if not worker.run_once(output_dir):
-            break
-        processed += 1
+    try:
+        while processed < max_jobs:
+            if not worker.run_once(output_dir):
+                break
+            processed += 1
+    finally:
+        worker.release_video_pipeline()
     print(f"Worker session finished. Jobs attempted: {processed}. Output folder: {output_dir}")
 
 
