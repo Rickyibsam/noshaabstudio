@@ -777,6 +777,61 @@ main{width:min(100%,680px);border:1px solid #665333;border-radius:22px;padding:3
       return send(res, 200, { integrations: result.rows });
     }
 
+    if (req.method === "GET" && url.pathname === "/research/youtube") {
+      const integrationId = String(url.searchParams.get("integration_id") || "");
+      const query = String(url.searchParams.get("q") || "").trim().slice(0,100);
+      if (!/^[0-9a-f-]{36}$/i.test(integrationId) || !query) return send(res,400,{error:"A connected YouTube channel and search topic are required."});
+      const integration = await pool.query(
+        "SELECT id,credentials_encrypted,token_expires_at FROM public.integrations WHERE id=$1 AND workspace_id=$2 AND provider='youtube' AND status='connected'",
+        [integrationId,workspace.id]
+      );
+      if (!integration.rowCount) return send(res,404,{error:"Connected YouTube channel not found in this workspace."});
+      try {
+        const accessToken = await youtubeAccessToken(integration.rows[0]);
+        const publishedAfter = new Date(Date.now()-90*86400000).toISOString();
+        const searchUrl = new URL("https://www.googleapis.com/youtube/v3/search");
+        searchUrl.search = new URLSearchParams({
+          part:"snippet",type:"video",order:"viewCount",maxResults:"20",q:query,
+          publishedAfter,regionCode:"PK",safeSearch:"moderate"
+        }).toString();
+        const searchResponse = await fetch(searchUrl,{headers:{Authorization:"Bearer "+accessToken},signal:AbortSignal.timeout(30000)});
+        const searchData = await searchResponse.json().catch(()=>({}));
+        if (!searchResponse.ok) {
+          const detail = searchData?.error?.message || "YouTube Research API request failed.";
+          if (searchResponse.status===403) return send(res,403,{error:"YouTube read-only access or Data API quota is unavailable. Reconnect with YouTube read-only access or check the Google API project quota."});
+          return send(res,502,{error:detail.slice(0,500)});
+        }
+        const ids = (searchData.items || []).map(item=>item.id?.videoId).filter(Boolean).slice(0,20);
+        if (!ids.length) return send(res,200,{videos:[]});
+        const detailsUrl = new URL("https://www.googleapis.com/youtube/v3/videos");
+        detailsUrl.search = new URLSearchParams({part:"snippet,statistics,contentDetails",id:ids.join(",")}).toString();
+        const detailsResponse = await fetch(detailsUrl,{headers:{Authorization:"Bearer "+accessToken},signal:AbortSignal.timeout(30000)});
+        const details = await detailsResponse.json().catch(()=>({}));
+        if (!detailsResponse.ok) return send(res,502,{error:details?.error?.message || "Could not retrieve YouTube video statistics."});
+        const durationLabel = value => {
+          const match = String(value||"").match(/^PT(?:(\\d+)H)?(?:(\\d+)M)?(?:(\\d+)S)?$/);
+          if (!match) return "";
+          const h=Number(match[1]||0),m=Number(match[2]||0),s=Number(match[3]||0);
+          return h ? h+":"+String(m).padStart(2,"0")+":"+String(s).padStart(2,"0") : m+":"+String(s).padStart(2,"0");
+        };
+        const videos = (details.items || []).map(item=>{
+          const publishedAt=item.snippet?.publishedAt || new Date().toISOString();
+          const ageDays=Math.max(1,(Date.now()-new Date(publishedAt).getTime())/86400000);
+          const stats=item.statistics || {};
+          return {
+            id:item.id,title:item.snippet?.title || "Untitled video",channelTitle:item.snippet?.channelTitle || "",
+            publishedAt,thumbnail:item.snippet?.thumbnails?.medium?.url || item.snippet?.thumbnails?.default?.url || null,
+            views:Number(stats.viewCount||0),likes:Number(stats.likeCount||0),comments:Number(stats.commentCount||0),
+            duration:durationLabel(item.contentDetails?.duration),viewsPerDay:Math.round(Number(stats.viewCount||0)/ageDays),
+            url:"https://www.youtube.com/watch?v="+encodeURIComponent(item.id)
+          };
+        }).sort((a,b)=>b.views-a.views);
+        return send(res,200,{videos,source:"YouTube Data API",published_after:publishedAfter});
+      } catch(error) {
+        return send(res,502,{error:error instanceof Error?error.message:"Unable to retrieve YouTube research."});
+      }
+    }
+
     if (req.method === "GET" && url.pathname === "/analytics/youtube") {
       const integrationId = String(url.searchParams.get("integration_id") || "");
       const startDate = String(url.searchParams.get("start_date") || "");
