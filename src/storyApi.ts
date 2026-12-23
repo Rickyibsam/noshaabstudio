@@ -184,6 +184,7 @@ export async function getPublishReviews(): Promise<PublishReview[]> {
 export async function createPublishReview(input: {
   story_id: string;
   media_asset_id: string;
+  source_asset_id: string;
   integration_id: string;
   title: string;
   description: string;
@@ -225,4 +226,10 @@ export async function apiRequest<T = unknown>(path: string, method = "GET", body
   const result = await requestFrom<T>(backendApiUrl, path, method, body);
   if (!result) throw new Error("Rights Desk API is not configured.");
   return result;
+}
+
+export type RightsAsset = { id:string; title:string; rights_status:string; source_url:string|null; source_channel:string|null; allowed_platforms:string[]; clearance:{cleared:boolean;reasons:string[]} };
+export async function getRightsAssets(): Promise<RightsAsset[]> {
+  const result = await requestFrom<{assets:RightsAsset[]}>(backendApiUrl,"rights/assets");
+  return result?.assets ?? [];
 }
