@@ -724,7 +724,7 @@ export default function App() {
             <label>Rights record (required)</label>
             <select className="field" value={publishSourceAssetId} onChange={e=>setPublishSourceAssetId(e.target.value)}>
               <option value="">Select a cleared rights record…</option>
-              {rightsAssets.filter(asset=>asset.clearance.cleared && asset.allowed_platforms.includes("youtube")).map(asset=><option key={asset.id} value={asset.id}>{asset.title} · {asset.rights_status.replaceAll("_"," ")}</option>)}
+              {rightsAssets.filter(asset=>asset.clearance.cleared && asset.allowed_platforms.includes("youtube")).map(asset=><option key={asset.id} value={asset.id}>{asset.title} · {asset.rights_status.replace(/_/g," ")}</option>)}
             </select>
             {!rightsAssets.some(asset=>asset.clearance.cleared && asset.allowed_platforms.includes("youtube"))&&<small className="modal-note">No cleared rights records are available. Open Rights Desk and register your original or licensed source first.</small>}
             <label>YouTube channel</label>
