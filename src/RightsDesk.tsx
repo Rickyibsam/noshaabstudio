@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from "react";
 import { ShieldCheck, ShieldAlert, Plus, RefreshCw } from "lucide-react";
 import { apiRequest } from "./storyApi";
 
+type MediaAsset = { id:string; file_name:string; mime_type:string; file_size:number; source_asset_id:string|null; rights_status:string|null; rights_cleared:boolean; download_url:string|null; created_at:string };
+
 type RightsAsset = {
   id: string; title: string; source_url: string | null; source_channel: string | null;
   rights_status: string; licence_name: string | null; licence_url: string | null;
@@ -14,13 +16,14 @@ const initialForm = { title: "", source_url: "", source_channel: "", rights_stat
 
 export default function RightsDesk() {
   const [assets,setAssets] = useState<RightsAsset[]>([]);
+  const [media,setMedia] = useState<MediaAsset[]>([]);
   const [loading,setLoading] = useState(false);
   const [error,setError] = useState("");
   const [form,setForm] = useState(initialForm);
   const [saving,setSaving] = useState(false);
   const load = useCallback(async () => {
     setLoading(true); setError("");
-    try { const result = await apiRequest<{assets:RightsAsset[]}>("/rights/assets"); setAssets(result.assets); }
+    try { const [result,mediaResult] = await Promise.all([apiRequest<{assets:RightsAsset[]}>("/rights/assets"),apiRequest<{media:MediaAsset[]}>("/media")]); setAssets(result.assets); setMedia(mediaResult.media); }
     catch (e) { setError(e instanceof Error ? e.message : "Could not load the Rights Desk."); }
     finally { setLoading(false); }
   }, []);
@@ -32,6 +35,11 @@ export default function RightsDesk() {
       setForm(initialForm); await load();
     } catch (e) { setError(e instanceof Error ? e.message : "Could not save the rights record."); }
     finally { setSaving(false); }
+  };
+  const linkMedia = async (mediaId:string, sourceAssetId:string) => {
+    setError("");
+    try { await apiRequest("/media/"+mediaId+"/rights","PATCH",{source_asset_id:sourceAssetId}); await load(); }
+    catch (e) { setError(e instanceof Error ? e.message : "Could not link media to its rights record."); }
   };
   const updateStatus = async (asset:RightsAsset, rights_status:string) => {
     setError("");
@@ -73,6 +81,19 @@ export default function RightsDesk() {
           <li>Discovering a popular video does not grant permission to reuse it.</li>
         </ul>
       </div>
+    </div>
+    <div className="rounded-xl border bg-white">
+      <div className="flex items-center justify-between border-b p-4"><h3 className="font-semibold">Media export gate</h3><span className="text-xs text-slate-500">{media.length} files</span></div>
+      {media.length===0 ? <p className="p-5 text-sm text-slate-500">No generated media files yet.</p> : <div className="divide-y">{media.map(item=><article key={item.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
+        <div className="min-w-0"><p className="truncate font-medium">{item.file_name}</p><p className="mt-1 text-xs text-slate-500">{item.mime_type} · {(item.file_size/1048576).toFixed(1)} MB</p><p className="mt-1 text-xs text-slate-500">{item.rights_cleared ? "Rights verified" : "Export blocked until rights are verified"}</p></div>
+        <div className="flex flex-wrap items-center gap-2">
+          <select className="max-w-64 rounded-lg border p-2 text-xs" value={item.source_asset_id||""} onChange={e=>{if(e.target.value) void linkMedia(item.id,e.target.value);}} aria-label={"Link rights record for "+item.file_name}>
+            <option value="">Select rights record</option>
+            {assets.map(asset=><option key={asset.id} value={asset.id}>{asset.title} · {asset.rights_status}</option>)}
+          </select>
+          {item.rights_cleared && item.download_url ? <a className="rounded-lg border px-3 py-2 text-xs font-medium" href={item.download_url}>Download</a> : <span className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">Blocked</span>}
+        </div>
+      </article>)}</div>}
     </div>
     <div className="rounded-xl border bg-white">
       <div className="flex items-center justify-between border-b p-4"><h3 className="font-semibold">Registered assets</h3><span className="text-xs text-slate-500">{assets.length} records</span></div>
