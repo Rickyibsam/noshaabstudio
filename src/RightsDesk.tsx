@@ -7,7 +7,7 @@ type RightsAsset = {
   rights_status: string; licence_name: string | null; licence_url: string | null;
   permission_evidence_url: string | null; attribution_text: string | null;
   allowed_platforms: string[]; valid_until: string | null; rights_notes: string | null;
-  clearance: { cleared: boolean; reason: string };
+  clearance: { cleared: boolean; reasons: string[] };
 };
 
 const initialForm = { title: "", source_url: "", source_channel: "", rights_status: "unknown", licence_name: "", licence_url: "", permission_evidence_url: "", attribution_text: "", allowed_platforms: ["youtube"], valid_until: "", rights_notes: "" };
