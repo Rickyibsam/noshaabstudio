@@ -214,6 +214,27 @@ export async function rejectPublishReview(id: string): Promise<void> {
   await requestFrom<{review:PublishReview}>(backendApiUrl,`publishing/reviews/${encodeURIComponent(id)}/reject`,"POST",{});
 }
 
+export type StudioMediaAsset = { id:string; story_id:string|null; file_name:string; mime_type:string; file_size:number; source_asset_id:string|null; rights_status:string|null; rights_cleared:boolean; download_url:string|null; created_at:string };
+export async function getStudioMediaAssets():Promise<StudioMediaAsset[]> {
+  const result=await requestFrom<{media:StudioMediaAsset[]}>(backendApiUrl,"media");
+  return result?.media ?? [];
+}
+export async function uploadShortExport(sourceMediaId:string, blob:Blob, validation:{duration:number;width:number;height:number;has_audio:boolean}):Promise<StudioMediaAsset> {
+  if(!authClient) throw new Error("Secure sign-in is required.");
+  const tokenResult:any=await authClient.token();
+  const token=tokenResult?.data?.token;
+  if(!token) throw new Error(tokenResult?.error?.message || "Your secure session token is unavailable.");
+  const metadata=btoa(JSON.stringify({validation})).replace(/\\+/g,"-").replace(/\\//g,"_").replace(/=+$/,"");
+  const response=await fetch(new URL("media/"+encodeURIComponent(sourceMediaId)+"/shorts",backendApiUrl),{
+    method:"POST",
+    headers:{Authorization:`Bearer ${token}`,"Content-Type":blob.type||"video/webm","X-Media-Metadata":metadata},
+    body:blob
+  });
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok) throw new Error(result?.error || `Shorts export failed (${response.status}).`);
+  return result.media as StudioMediaAsset;
+}
+
 export async function downloadMediaAsset(id: string): Promise<Blob> {
   if (!authClient) throw new Error("Secure sign-in is required.");
   const tokenResult: any = await authClient.token();
