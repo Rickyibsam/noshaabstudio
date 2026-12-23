@@ -28,8 +28,8 @@ export function evaluateAssetRights(asset, platform = "youtube", now = new Date(
     if (!String(proof || "").startsWith("https://")) reasons.push("Permission or licence evidence URL is required.");
   }
 
-  if (status === "original" && !String(asset.created_by || "").trim()) {
-    reasons.push("Record who created or owns the original asset.");
+  if (status === "original" && !String(asset.source_channel || "").trim()) {
+    reasons.push("Record the original creator or rights owner.");
   }
 
   return { cleared: reasons.length === 0, reasons };
