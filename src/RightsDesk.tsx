@@ -28,14 +28,14 @@ export default function RightsDesk() {
   const save = async () => {
     setSaving(true); setError("");
     try {
-      await apiRequest("/rights/assets", { method: "POST", body: JSON.stringify({ ...form, valid_until: form.valid_until || null }) });
+      await apiRequest("/rights/assets", "POST", { ...form, valid_until: form.valid_until || null });
       setForm(initialForm); await load();
     } catch (e) { setError(e instanceof Error ? e.message : "Could not save the rights record."); }
     finally { setSaving(false); }
   };
   const updateStatus = async (asset:RightsAsset, rights_status:string) => {
     setError("");
-    try { await apiRequest("/rights/assets/"+asset.id, { method:"PATCH", body:JSON.stringify({ ...asset, rights_status }) }); await load(); }
+    try { await apiRequest("/rights/assets/"+asset.id, "PATCH", { ...asset, rights_status }); await load(); }
     catch (e) { setError(e instanceof Error ? e.message : "Could not update rights status."); }
   };
   return <section className="space-y-6">
@@ -78,7 +78,7 @@ export default function RightsDesk() {
       <div className="flex items-center justify-between border-b p-4"><h3 className="font-semibold">Registered assets</h3><span className="text-xs text-slate-500">{assets.length} records</span></div>
       {loading ? <p className="p-5 text-sm text-slate-500">Loading rights records…</p> : assets.length === 0 ? <p className="p-5 text-sm text-slate-500">No rights records yet. Register your original or licensed assets above.</p> : <div className="divide-y">{assets.map(asset=><article key={asset.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
         <div className="min-w-0"><p className="font-medium">{asset.title}</p><p className="mt-1 truncate text-xs text-slate-500">{asset.source_channel || asset.source_url || "Original / internal asset"}</p><p className="mt-1 text-xs text-slate-500">{asset.rights_status.replaceAll("_"," ")}</p></div>
-        <div className="flex items-center gap-3">{asset.clearance.cleared ? <span className="text-xs font-medium text-emerald-700"><ShieldCheck size={15} className="mr-1 inline"/>Clearance passed</span> : <span title={asset.clearance.reason} className="text-xs font-medium text-amber-700"><ShieldAlert size={15} className="mr-1 inline"/>Blocked: {asset.clearance.reason}</span>}
+        <div className="flex items-center gap-3">{asset.clearance.cleared ? <span className="text-xs font-medium text-emerald-700"><ShieldCheck size={15} className="mr-1 inline"/>Clearance passed</span> : <span title={asset.clearance.reasons.join(" ")} className="text-xs font-medium text-amber-700"><ShieldAlert size={15} className="mr-1 inline"/>Blocked: {asset.clearance.reason}</span>}
           <select className="rounded-lg border p-2 text-xs" value={asset.rights_status} onChange={e=>void updateStatus(asset,e.target.value)} aria-label={"Change rights status for "+asset.title}>{["unknown","original","public_domain","creative_commons","permission_granted","licensed","blocked"].map(v=><option key={v} value={v}>{v.replaceAll("_"," ")}</option>)}</select>
         </div>
       </article>)}</div>}
