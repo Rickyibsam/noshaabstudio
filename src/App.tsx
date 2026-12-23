@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import KidsStudio from "./KidsStudio";
 import RightsDesk from "./RightsDesk";
-import { createStory, deleteStory as deleteCloudStory, generateScript, getStories, updateStory, getConnectedAccounts, startSocialConnection, getKaggleConnectionStatus, getProductionJobs, createProductionJob, cancelProductionJob, getMediaAssets, downloadMediaAsset, getPublishReviews, createPublishReview, approvePublishReview, rejectPublishReview, getYouTubeAnalytics, generateYouTubeMetadata, type YouTubeAnalyticsReport, type ProductionJob, type MediaAsset, type PublishReview } from "./storyApi";
+import { createStory, deleteStory as deleteCloudStory, generateScript, getStories, updateStory, getConnectedAccounts, startSocialConnection, getKaggleConnectionStatus, getProductionJobs, createProductionJob, cancelProductionJob, getMediaAssets, downloadMediaAsset, getPublishReviews, getRightsAssets, createPublishReview, type RightsAsset, approvePublishReview, rejectPublishReview, getYouTubeAnalytics, generateYouTubeMetadata, type YouTubeAnalyticsReport, type ProductionJob, type MediaAsset, type PublishReview } from "./storyApi";
 import { Activity, BookOpen, Clapperboard, Film, Headphones, Lightbulb, Plus, Search, Settings, Youtube, Languages, X, Pencil, Trash2, Save, FilePenLine, ShieldCheck } from "lucide-react";
 
 type Story = { id: string | number; title: string; language: string; status: string; date: string; script: string; updatedAt: number };
@@ -148,6 +148,8 @@ export default function App() {
   const [connectionMessage,setConnectionMessage] = useState("");
   const [publishReviews,setPublishReviews] = useState<PublishReview[]>([]);
   const [publishAssetId,setPublishAssetId] = useState("");
+  const [rightsAssets,setRightsAssets] = useState<RightsAsset[]>([]);
+  const [publishSourceAssetId,setPublishSourceAssetId] = useState("");
   const [publishIntegrationId,setPublishIntegrationId] = useState("");
   const [publishTitle,setPublishTitle] = useState("");
   const [publishDescription,setPublishDescription] = useState("");
@@ -176,12 +178,14 @@ export default function App() {
     let mounted = true;
     setPublishLoading(true);
     setPublishError("");
-    Promise.all([getMediaAssets(),getConnectedAccounts(),getPublishReviews()])
-      .then(([assets,accounts,reviews]) => {
+    Promise.all([getMediaAssets(),getConnectedAccounts(),getPublishReviews(),getRightsAssets()])
+      .then(([assets,accounts,reviews,rights]) => {
         if (!mounted) return;
         setMediaAssets(assets);
         setConnectedAccounts(accounts);
         setPublishReviews(reviews);
+        setRightsAssets(rights);
+        if (!publishSourceAssetId) { const cleared = rights.find(asset => asset.clearance.cleared && asset.allowed_platforms.includes("youtube")); if (cleared) setPublishSourceAssetId(cleared.id); }
         if (!publishAssetId && assets.length) {
           const firstVideo = assets.find(asset => asset.mime_type.startsWith("video/"));
           if (firstVideo) {
@@ -481,6 +485,7 @@ export default function App() {
   const submitPublishReview = async () => {
     const asset = mediaAssets.find(item => item.id === publishAssetId);
     if (!asset || !asset.story_id) { setPublishError("Choose a generated video linked to a saved story."); return; }
+    if (!publishSourceAssetId) { setPublishError("Register and select a rights-cleared source asset in the Rights Desk first."); return; }
     if (!publishIntegrationId) { setPublishError("Connect and select a YouTube channel first."); return; }
     if (!publishTitle.trim()) { setPublishError("Enter a YouTube title."); return; }
     setPublishBusyId("create"); setPublishError(""); setPublishMessage("");
@@ -489,6 +494,7 @@ export default function App() {
       await createPublishReview({
         story_id: asset.story_id,
         media_asset_id: asset.id,
+        source_asset_id: publishSourceAssetId,
         integration_id: publishIntegrationId,
         title: publishTitle.trim(),
         description: publishDescription,
@@ -715,6 +721,12 @@ export default function App() {
               <option value="">Select a generated video…</option>
               {mediaAssets.filter(asset=>asset.mime_type==="video/mp4"||asset.mime_type==="video/webm").map(asset=><option key={asset.id} value={asset.id}>{asset.file_name} · {(Number(asset.file_size)/1024/1024).toFixed(1)} MB</option>)}
             </select>
+            <label>Rights record (required)</label>
+            <select className="field" value={publishSourceAssetId} onChange={e=>setPublishSourceAssetId(e.target.value)}>
+              <option value="">Select a cleared rights record…</option>
+              {rightsAssets.filter(asset=>asset.clearance.cleared && asset.allowed_platforms.includes("youtube")).map(asset=><option key={asset.id} value={asset.id}>{asset.title} · {asset.rights_status.replaceAll("_"," ")}</option>)}
+            </select>
+            {!rightsAssets.some(asset=>asset.clearance.cleared && asset.allowed_platforms.includes("youtube"))&&<small className="modal-note">No cleared rights records are available. Open Rights Desk and register your original or licensed source first.</small>}
             <label>YouTube channel</label>
             <select className="field" value={publishIntegrationId} onChange={e=>setPublishIntegrationId(e.target.value)}>
               <option value="">Select connected YouTube channel…</option>
@@ -731,7 +743,7 @@ export default function App() {
               <label style={{flex:1,minWidth:220}}>Scheduled publish time (optional)<input className="field" type="datetime-local" value={publishSchedule} onChange={e=>setPublishSchedule(e.target.value)}/></label>
             </div>
             <label className="task"><input type="checkbox" checked={publishMadeForKids} onChange={e=>setPublishMadeForKids(e.target.checked)}/> Made for kids (set accurately for this video)</label>
-            <div className="studio-actions"><button className="primary" onClick={submitPublishReview} disabled={publishBusyId==="create"||!publishAssetId||!publishIntegrationId||!publishTitle.trim()}>{publishBusyId==="create"?"Submitting…":"Submit for review"}</button></div>
+            <div className="studio-actions"><button className="primary" onClick={submitPublishReview} disabled={publishBusyId==="create"||!publishAssetId||!publishSourceAssetId||!publishIntegrationId||!publishTitle.trim()}>{publishBusyId==="create"?"Submitting…":"Submit for review"}</button></div>
             <small className="modal-note">Scheduled YouTube videos are held private until the selected publish time, then become public. Choose Public visibility when scheduling. Your approval is still required before upload.</small>
           </section>
           <section className="panel" style={{marginTop:18}}>
