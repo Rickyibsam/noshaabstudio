@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Download, Film, Play, RefreshCw, Scissors, ShieldCheck } from "lucide-react";
+import { Download, Film, RefreshCw, Scissors, ShieldCheck } from "lucide-react";
 import { downloadMediaAsset, getStudioMediaAssets, uploadShortExport, type StudioMediaAsset } from "./storyApi";
 
 export default function ShortsEditor() {
