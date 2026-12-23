@@ -220,3 +220,9 @@ export async function downloadMediaAsset(id: string): Promise<Blob> {
   }
   return response.blob();
 }
+
+export async function apiRequest<T = unknown>(path: string, method = "GET", body?: unknown): Promise<T> {
+  const result = await requestFrom<T>(backendApiUrl, path, method, body);
+  if (!result) throw new Error("Rights Desk API is not configured.");
+  return result;
+}
