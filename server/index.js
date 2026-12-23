@@ -850,11 +850,12 @@ main{width:min(100%,680px);border:1px solid #665333;border-radius:22px;padding:3
       const body = await readBody(req);
       const storyId = String(body.story_id || "");
       const mediaAssetId = String(body.media_asset_id || "");
+      const sourceAssetId = String(body.source_asset_id || "");
       const integrationId = String(body.integration_id || "");
       const title = String(body.title || "").trim().slice(0,100);
       const description = String(body.description || "").slice(0,5000);
       const tags = Array.isArray(body.tags) ? body.tags.map(tag=>String(tag).trim()).filter(Boolean).slice(0,30) : [];
-      if (!/^[0-9a-f-]{36}$/i.test(storyId) || !/^[0-9a-f-]{36}$/i.test(mediaAssetId) || !/^[0-9a-f-]{36}$/i.test(integrationId)) return send(res,400,{error:"A valid story, video asset, and connected YouTube account are required."});
+      if (!/^[0-9a-f-]{36}$/i.test(storyId) || !/^[0-9a-f-]{36}$/i.test(mediaAssetId) || !/^[0-9a-f-]{36}$/i.test(sourceAssetId) || !/^[0-9a-f-]{36}$/i.test(integrationId)) return send(res,400,{error:"A valid story, video asset, rights record, and connected YouTube account are required."});
       if (!title) return send(res,400,{error:"A YouTube title is required."});
       if (tags.some(tag=>tag.length>100) || tags.reduce((sum,tag)=>sum+tag.length,0)>500) return send(res,400,{error:"YouTube tags exceed the supported length."});
       const privacyStatus = String(body.privacy_status || "private");
@@ -870,11 +871,15 @@ main{width:min(100%,680px);border:1px solid #665333;border-radius:22px;padding:3
         [mediaAssetId,storyId,integrationId,workspace.id]
       );
       if (!owned.rowCount) return send(res,404,{error:"The video, story, or connected YouTube account was not found in this workspace."});
+      const rightsRecord = await pool.query("SELECT * FROM public.source_assets WHERE id=$1 AND workspace_id=$2", [sourceAssetId,workspace.id]);
+      if (!rightsRecord.rowCount) return send(res,404,{error:"The rights record was not found in this workspace."});
+      try { assertAssetRightsCleared(rightsRecord.rows[0], "youtube"); }
+      catch (error) { return send(res,422,{error:error instanceof Error?error.message:"Asset failed rights preflight.",code:"ASSET_RIGHTS_NOT_CLEARED"}); }
       const created = await pool.query(
-        `INSERT INTO public.publish_reviews(workspace_id,story_id,media_asset_id,integration_id,title,description,tags,category_id,privacy_status,made_for_kids,scheduled_at)
-         VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11)
-         RETURNING id,story_id,media_asset_id,integration_id,title,description,tags,category_id,privacy_status,made_for_kids,scheduled_at,status,created_at`,
-        [workspace.id,storyId,mediaAssetId,integrationId,title,description,JSON.stringify(tags),body.category_id?String(body.category_id).slice(0,10):null,privacyStatus,Boolean(body.made_for_kids),scheduledAt]
+        `INSERT INTO public.publish_reviews(workspace_id,story_id,media_asset_id,source_asset_id,integration_id,title,description,tags,category_id,privacy_status,made_for_kids,scheduled_at)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10,$11,$12)
+         RETURNING id,story_id,media_asset_id,source_asset_id,integration_id,title,description,tags,category_id,privacy_status,made_for_kids,scheduled_at,status,created_at`,
+        [workspace.id,storyId,mediaAssetId,sourceAssetId,integrationId,title,description,JSON.stringify(tags),body.category_id?String(body.category_id).slice(0,10):null,privacyStatus,Boolean(body.made_for_kids),scheduledAt]
       );
       return send(res,201,{review:created.rows[0]});
     }
@@ -890,6 +895,13 @@ main{width:min(100%,680px);border:1px solid #665333;border-radius:22px;padding:3
         );
         return rejected.rowCount ? send(res,200,{review:rejected.rows[0]}) : send(res,409,{error:"Only a pending review can be rejected."});
       }
+      const reviewRights = await pool.query(
+        "SELECT a.* FROM public.publish_reviews r JOIN public.source_assets a ON a.id=r.source_asset_id AND a.workspace_id=r.workspace_id WHERE r.id=$1 AND r.workspace_id=$2",
+        [reviewId,workspace.id]
+      );
+      if (!reviewRights.rowCount) return send(res,422,{error:"Publishing review has no valid rights record. Create a new review after registering rights.",code:"ASSET_RIGHTS_NOT_CLEARED"});
+      try { assertAssetRightsCleared(reviewRights.rows[0], "youtube"); }
+      catch (error) { return send(res,422,{error:error instanceof Error?error.message:"Asset failed rights preflight.",code:"ASSET_RIGHTS_NOT_CLEARED"}); }
       const approved = await pool.query(
         "UPDATE public.publish_reviews SET status='approved',approved_by=$3,approved_at=now(),updated_at=now() WHERE id=$1 AND workspace_id=$2 AND status IN ('pending_review','failed') RETURNING id",
         [reviewId,workspace.id,userId]
