@@ -8,6 +8,7 @@ export default function ShortsEditor() {
   const [start,setStart]=useState(0);
   const [end,setEnd]=useState(30);
   const [hook,setHook]=useState("");
+  const [captions,setCaptions]=useState("");
   const [duration,setDuration]=useState(0);
   const [loading,setLoading]=useState(false);
   const [rendering,setRendering]=useState(false);
@@ -83,6 +84,21 @@ export default function ShortsEditor() {
           if(line)lines.push(line);lines.slice(0,3).forEach((v,i)=>{const y=190+(i-(Math.min(lines.length,3)-1)/2)*78;ctx.strokeText(v,540,y);ctx.fillStyle="#fff";ctx.fillText(v,540,y);});
           ctx.restore();
         }
+        if(captions.trim()){
+          const lines=captions.split(/\\n+/).map(v=>v.trim()).filter(Boolean);
+          const index=Math.min(lines.length-1,Math.floor((video.currentTime-start)/Math.max(.1,(end-start)/lines.length)));
+          const caption=lines[index]||"";
+          if(caption){
+            ctx.save();ctx.font="bold 54px Arial";ctx.textAlign="center";ctx.textBaseline="middle";
+            const words=caption.split(/\\s+/);let line="",wrapped:string[]=[];
+            for(const word of words){const next=line?line+" "+word:word;if(ctx.measureText(next).width>900&&line){wrapped.push(line);line=word;}else line=next;}
+            if(line)wrapped.push(line);
+            const visible=wrapped.slice(0,2),height=visible.length*66+36,top=1700-height;
+            ctx.fillStyle="rgba(0,0,0,.72)";ctx.fillRect(40,top,1000,height);
+            ctx.fillStyle="#fff";visible.forEach((value,i)=>ctx.fillText(value,540,top+36+i*66));
+            ctx.restore();
+          }
+        }
         if(video.currentTime>=end){video.pause();if(recorder.state!=="inactive")recorder.stop();return;}
         requestAnimationFrame(draw);
       };
@@ -118,8 +134,9 @@ export default function ShortsEditor() {
         <label className="block text-sm">Start time (seconds)<input className="mt-1 w-full rounded-lg border p-2" type="number" min="0" max={duration} value={start} onChange={e=>setStart(Number(e.target.value))}/></label>
         <label className="block text-sm">End time (seconds)<input className="mt-1 w-full rounded-lg border p-2" type="number" min={start+1} max={duration} value={end} onChange={e=>setEnd(Number(e.target.value))}/></label>
         <label className="block text-sm">Opening hook (optional)<input className="mt-1 w-full rounded-lg border p-2" maxLength={90} value={hook} onChange={e=>setHook(e.target.value)} placeholder="Add a short opening line"/></label>
+        <label className="block text-sm">Manual captions (one line per beat, optional)<textarea className="mt-1 w-full rounded-lg border p-2" rows={3} value={captions} onChange={e=>setCaptions(e.target.value)} placeholder={"First caption line\nSecond caption line\nThird caption line"}/></label>
         <button className="rounded-lg bg-blue-700 px-4 py-3 text-sm font-semibold text-white disabled:opacity-50" disabled={rendering||end<=start||end-start>180} onClick={()=>void renderShort()}><Scissors size={16} className="mr-2 inline"/>{rendering?"Rendering and saving…":"Render vertical Short"}</button>
-        <p className="text-xs text-slate-500">The editor centre-crops the source to 9:16, keeps its audio, and adds your optional hook. Automatic speech captions and scene detection are not included in this first editor version.</p>
+        <p className="text-xs text-slate-500">The editor centre-crops to 9:16, keeps source audio, adds an optional opening hook, and can time your manual caption lines evenly across the clip. Automatic speech recognition and scene detection are not included.</p>
       </div>
     </div>}
     {error&&<p role="alert" className="rounded-lg border border-red-300 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
