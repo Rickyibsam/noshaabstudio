@@ -2,6 +2,8 @@ import http from "node:http";
 import { randomBytes, createHash, createCipheriv, createDecipheriv, timingSafeEqual } from "node:crypto";
 import { Pool } from "pg";
 import { createRemoteJWKSet, jwtVerify } from "jose";
+import { handleRightsApi } from "./rights-api.js";
+import { assertAssetRightsCleared } from "./rights.js";
 
 const PORT = Number(process.env.PORT || 10000);
 const ORIGINS = new Set(["https://noshaabstudio.onrender.com", "http://localhost:5173"]);
@@ -26,7 +28,7 @@ function cors(req, res) {
   if (ORIGINS.has(origin)) res.setHeader("Access-Control-Allow-Origin", origin);
   res.setHeader("Vary", "Origin");
   res.setHeader("Access-Control-Allow-Methods", "GET,POST,PATCH,DELETE,OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Authorization,Content-Type");
+  res.setHeader("Access-Control-Allow-Headers", "Authorization,Content-Type,X-Media-Metadata");
 }
 async function readBody(req) {
   let raw = "";
@@ -617,8 +619,18 @@ main{width:min(100%,680px);border:1px solid #665333;border-radius:22px;padding:3
             "INSERT INTO public.media_assets(workspace_id,story_id,job_id,file_name,mime_type,file_size,file_data,metadata) VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb) RETURNING id,file_name,mime_type,file_size,created_at",
             [row.workspace_id,row.story_id,row.id,fileName,contentType,bytes.length,bytes,JSON.stringify(safeMetadata)]
           );
+          const assetKind=contentType.startsWith("video/")?"video":contentType.startsWith("audio/")?"audio":"image";
+          const rights=await client.query(
+            "INSERT INTO public.source_assets(workspace_id,title,source_channel,asset_kind,rights_status,allowed_platforms,rights_notes,created_by) VALUES($1,$2,'NOSHAAB Studio generated output',$3,'unknown',ARRAY['youtube']::text[],'Generated media requires a rights-owner review before export or publishing.','production-worker') RETURNING id",
+            [row.workspace_id,fileName,assetKind]
+          );
+          await client.query("UPDATE public.media_assets SET source_asset_id=$2 WHERE id=$1",[inserted.rows[0].id,rights.rows[0].id]);
+          await client.query(
+            "INSERT INTO public.asset_rights_events(workspace_id,source_asset_id,event_type,details) VALUES($1,$2,'created',$3::jsonb)",
+            [row.workspace_id,rights.rows[0].id,JSON.stringify({media_asset_id:inserted.rows[0].id,source:"production-worker"})]
+          );
           await client.query("COMMIT");
-          return send(res,201,{media:inserted.rows[0]});
+          return send(res,201,{media:{...inserted.rows[0],source_asset_id:rights.rows[0].id,rights_status:"unknown",rights_cleared:false}});
         } catch(error) {await client.query("ROLLBACK");throw error;}
         finally {client.release();}
       }
@@ -693,21 +705,78 @@ main{width:min(100%,680px);border:1px solid #665333;border-radius:22px;padding:3
       }
     }
     const workspace = await workspaceForUser(userId);
+    const rightsResponse = await handleRightsApi({ req, res, url, pool, workspace, userId, send });
+    if (rightsResponse !== null) return rightsResponse;
     if (req.method === "GET" && url.pathname === "/media") {
       const result=await pool.query(
-        "SELECT id,story_id,job_id,file_name,mime_type,file_size,metadata,created_at FROM public.media_assets WHERE workspace_id=$1 ORDER BY created_at DESC LIMIT 200",
+        "SELECT m.id,m.story_id,m.job_id,m.file_name,m.mime_type,m.file_size,m.metadata,m.created_at,m.source_asset_id,a.rights_status,COALESCE(public.noshaab_asset_rights_cleared(m.workspace_id,m.source_asset_id,'youtube'),false) AS rights_cleared FROM public.media_assets m LEFT JOIN public.source_assets a ON a.id=m.source_asset_id AND a.workspace_id=m.workspace_id WHERE m.workspace_id=$1 ORDER BY m.created_at DESC LIMIT 200",
         [workspace.id]
       );
-      return send(res,200,{media:result.rows.map(row=>({...row,download_url:API_ORIGIN+"/media/"+row.id}))});
+      return send(res,200,{media:result.rows.map(row=>({...row,download_url:row.rights_cleared?API_ORIGIN+"/media/"+row.id:null}))});
+    }
+    const shortsExportMatch=url.pathname.match(/^\/media\/([0-9a-f-]{36})\/shorts$/i);
+    if(req.method==="POST" && shortsExportMatch) {
+      const contentType=String(req.headers["content-type"]||"").split(";")[0].trim().toLowerCase();
+      if(!["video/webm","video/mp4"].includes(contentType)) return send(res,415,{error:"Shorts export must be MP4 or WebM."});
+      let metadata={};
+      try { metadata=JSON.parse(Buffer.from(String(req.headers["x-media-metadata"]||""),"base64url").toString("utf8")); }
+      catch { return send(res,400,{error:"Shorts validation metadata is missing or invalid."}); }
+      const validation=metadata.validation||{};
+      const duration=Number(validation.duration),width=Number(validation.width),height=Number(validation.height);
+      if(width!==1080||height!==1920||!Number.isFinite(duration)||duration<1||duration>180||validation.has_audio!==true)
+        return send(res,422,{error:"Shorts must be vertical 1080x1920, 1–180 seconds, with an audio stream."});
+      const bytes=await readRawBody(req,100*1024*1024);
+      if(bytes.length<1024) return send(res,400,{error:"Shorts file is empty or invalid."});
+      const client=await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const source=await client.query(
+          "SELECT m.id,m.story_id,m.source_asset_id,a.rights_status FROM public.media_assets m JOIN public.source_assets a ON a.id=m.source_asset_id AND a.workspace_id=m.workspace_id WHERE m.id=$1 AND m.workspace_id=$2 AND public.noshaab_asset_rights_cleared(m.workspace_id,m.source_asset_id,'youtube')=true FOR UPDATE OF m",
+          [shortsExportMatch[1],workspace.id]
+        );
+        if(!source.rowCount){await client.query("ROLLBACK");return send(res,403,{error:"Shorts export blocked: the source media has no currently cleared YouTube rights record."});}
+        const row=source.rows[0];
+        const fileName="shorts-"+row.id+"-"+Date.now()+".webm";
+        const inserted=await client.query(
+          "INSERT INTO public.media_assets(workspace_id,story_id,job_id,file_name,mime_type,file_size,file_data,metadata,source_asset_id) VALUES($1,$2,NULL,$3,$4,$5,$6,$7::jsonb,$8) RETURNING id,file_name,mime_type,file_size,created_at,source_asset_id",
+          [workspace.id,row.story_id,fileName,contentType,bytes.length,bytes,JSON.stringify({source:"browser-shorts-editor",source_media_id:row.id,validation:{duration,width,height,has_audio:true}}),row.source_asset_id]
+        );
+        await client.query(
+          "INSERT INTO public.asset_rights_events(workspace_id,source_asset_id,event_type,actor_user_id,details) VALUES($1,$2,'used_in_export',$3,$4::jsonb)",
+          [workspace.id,row.source_asset_id,userId,JSON.stringify({source_media_id:row.id,export_media_id:inserted.rows[0].id,duration})]
+        );
+        await client.query("COMMIT");
+        return send(res,201,{media:{...inserted.rows[0],rights_status:row.rights_status,rights_cleared:true,download_url:API_ORIGIN+"/media/"+inserted.rows[0].id}});
+      } catch(error){await client.query("ROLLBACK");throw error;}
+      finally{client.release();}
+    }
+    const mediaRightsMatch=url.pathname.match(/^\/media\/([0-9a-f-]{36})\/rights$/i);
+    if(req.method==="PATCH" && mediaRightsMatch) {
+      const body=await readBody(req);
+      const sourceAssetId=String(body.source_asset_id||"");
+      if(!/^[0-9a-f-]{36}$/i.test(sourceAssetId)) return send(res,400,{error:"A valid source_asset_id is required."});
+      const client=await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const asset=await client.query("SELECT id FROM public.source_assets WHERE id=$1 AND workspace_id=$2",[sourceAssetId,workspace.id]);
+        if(!asset.rowCount){await client.query("ROLLBACK");return send(res,404,{error:"Rights record not found in this workspace."});}
+        const updated=await client.query("UPDATE public.media_assets SET source_asset_id=$3 WHERE id=$1 AND workspace_id=$2 RETURNING id,source_asset_id",[mediaRightsMatch[1],workspace.id,sourceAssetId]);
+        if(!updated.rowCount){await client.query("ROLLBACK");return send(res,404,{error:"Media asset not found."});}
+        await client.query("INSERT INTO public.asset_rights_events(workspace_id,source_asset_id,event_type,actor_user_id,details) VALUES($1,$2,'rights_reviewed',$3,$4::jsonb)",[workspace.id,sourceAssetId,userId,JSON.stringify({media_asset_id:updated.rows[0].id,action:"linked_to_media"})]);
+        await client.query("COMMIT");
+        return send(res,200,{media:updated.rows[0]});
+      } catch(error){await client.query("ROLLBACK");throw error;}
+      finally{client.release();}
     }
     const mediaDownloadMatch=url.pathname.match(/^\/media\/([0-9a-f-]{36})$/i);
     if(req.method==="GET" && mediaDownloadMatch) {
       const result=await pool.query(
-        "SELECT file_name,mime_type,file_size,file_data FROM public.media_assets WHERE id=$1 AND workspace_id=$2",
+        "SELECT m.file_name,m.mime_type,m.file_size,m.file_data,m.source_asset_id,a.rights_status,COALESCE(public.noshaab_asset_rights_cleared(m.workspace_id,m.source_asset_id,'youtube'),false) AS rights_cleared FROM public.media_assets m LEFT JOIN public.source_assets a ON a.id=m.source_asset_id AND a.workspace_id=m.workspace_id WHERE m.id=$1 AND m.workspace_id=$2",
         [mediaDownloadMatch[1],workspace.id]
       );
       if(!result.rowCount) return send(res,404,{error:"Media asset not found."});
       const media=result.rows[0];
+      if(media.rights_cleared!==true) return send(res,403,{error:"Export blocked: link this media to a valid rights record and complete the Rights Desk review first.",source_asset_id:media.source_asset_id||null,rights_status:media.rights_status||"unknown"});
       res.writeHead(200,{"Content-Type":media.mime_type,"Content-Length":String(media.file_size),"Content-Disposition":'inline; filename="'+String(media.file_name).replace(/["\\\\\\r\\n]/g,"_")+'"',"Cache-Control":"private, no-store"});
       return res.end(media.file_data);
     }
@@ -771,6 +840,61 @@ main{width:min(100%,680px);border:1px solid #665333;border-radius:22px;padding:3
         [workspace.id]
       );
       return send(res, 200, { integrations: result.rows });
+    }
+
+    if (req.method === "GET" && url.pathname === "/research/youtube") {
+      const integrationId = String(url.searchParams.get("integration_id") || "");
+      const query = String(url.searchParams.get("q") || "").trim().slice(0,100);
+      if (!/^[0-9a-f-]{36}$/i.test(integrationId) || !query) return send(res,400,{error:"A connected YouTube channel and search topic are required."});
+      const integration = await pool.query(
+        "SELECT id,credentials_encrypted,token_expires_at FROM public.integrations WHERE id=$1 AND workspace_id=$2 AND provider='youtube' AND status='connected'",
+        [integrationId,workspace.id]
+      );
+      if (!integration.rowCount) return send(res,404,{error:"Connected YouTube channel not found in this workspace."});
+      try {
+        const accessToken = await youtubeAccessToken(integration.rows[0]);
+        const publishedAfter = new Date(Date.now()-90*86400000).toISOString();
+        const searchUrl = new URL("https://www.googleapis.com/youtube/v3/search");
+        searchUrl.search = new URLSearchParams({
+          part:"snippet",type:"video",order:"viewCount",maxResults:"20",q:query,
+          publishedAfter,regionCode:"PK",safeSearch:"moderate"
+        }).toString();
+        const searchResponse = await fetch(searchUrl,{headers:{Authorization:"Bearer "+accessToken},signal:AbortSignal.timeout(30000)});
+        const searchData = await searchResponse.json().catch(()=>({}));
+        if (!searchResponse.ok) {
+          const detail = searchData?.error?.message || "YouTube Research API request failed.";
+          if (searchResponse.status===403) return send(res,403,{error:"YouTube read-only access or Data API quota is unavailable. Reconnect with YouTube read-only access or check the Google API project quota."});
+          return send(res,502,{error:detail.slice(0,500)});
+        }
+        const ids = (searchData.items || []).map(item=>item.id?.videoId).filter(Boolean).slice(0,20);
+        if (!ids.length) return send(res,200,{videos:[]});
+        const detailsUrl = new URL("https://www.googleapis.com/youtube/v3/videos");
+        detailsUrl.search = new URLSearchParams({part:"snippet,statistics,contentDetails",id:ids.join(",")}).toString();
+        const detailsResponse = await fetch(detailsUrl,{headers:{Authorization:"Bearer "+accessToken},signal:AbortSignal.timeout(30000)});
+        const details = await detailsResponse.json().catch(()=>({}));
+        if (!detailsResponse.ok) return send(res,502,{error:details?.error?.message || "Could not retrieve YouTube video statistics."});
+        const durationLabel = value => {
+          const match = String(value||"").match(/^PT(?:(\\d+)H)?(?:(\\d+)M)?(?:(\\d+)S)?$/);
+          if (!match) return "";
+          const h=Number(match[1]||0),m=Number(match[2]||0),s=Number(match[3]||0);
+          return h ? h+":"+String(m).padStart(2,"0")+":"+String(s).padStart(2,"0") : m+":"+String(s).padStart(2,"0");
+        };
+        const videos = (details.items || []).map(item=>{
+          const publishedAt=item.snippet?.publishedAt || new Date().toISOString();
+          const ageDays=Math.max(1,(Date.now()-new Date(publishedAt).getTime())/86400000);
+          const stats=item.statistics || {};
+          return {
+            id:item.id,title:item.snippet?.title || "Untitled video",channelTitle:item.snippet?.channelTitle || "",
+            publishedAt,thumbnail:item.snippet?.thumbnails?.medium?.url || item.snippet?.thumbnails?.default?.url || null,
+            views:Number(stats.viewCount||0),likes:Number(stats.likeCount||0),comments:Number(stats.commentCount||0),
+            duration:durationLabel(item.contentDetails?.duration),viewsPerDay:Math.round(Number(stats.viewCount||0)/ageDays),
+            url:"https://www.youtube.com/watch?v="+encodeURIComponent(item.id)
+          };
+        }).sort((a,b)=>b.views-a.views);
+        return send(res,200,{videos,source:"YouTube Data API",published_after:publishedAfter});
+      } catch(error) {
+        return send(res,502,{error:error instanceof Error?error.message:"Unable to retrieve YouTube research."});
+      }
     }
 
     if (req.method === "GET" && url.pathname === "/analytics/youtube") {
@@ -846,11 +970,12 @@ main{width:min(100%,680px);border:1px solid #665333;border-radius:22px;padding:3
       const body = await readBody(req);
       const storyId = String(body.story_id || "");
       const mediaAssetId = String(body.media_asset_id || "");
+      const sourceAssetId = String(body.source_asset_id || "");
       const integrationId = String(body.integration_id || "");
       const title = String(body.title || "").trim().slice(0,100);
       const description = String(body.description || "").slice(0,5000);
       const tags = Array.isArray(body.tags) ? body.tags.map(tag=>String(tag).trim()).filter(Boolean).slice(0,30) : [];
-      if (!/^[0-9a-f-]{36}$/i.test(storyId) || !/^[0-9a-f-]{36}$/i.test(mediaAssetId) || !/^[0-9a-f-]{36}$/i.test(integrationId)) return send(res,400,{error:"A valid story, video asset, and connected YouTube account are required."});
+      if (!/^[0-9a-f-]{36}$/i.test(storyId) || !/^[0-9a-f-]{36}$/i.test(mediaAssetId) || !/^[0-9a-f-]{36}$/i.test(sourceAssetId) || !/^[0-9a-f-]{36}$/i.test(integrationId)) return send(res,400,{error:"A valid story, video asset, rights record, and connected YouTube account are required."});
       if (!title) return send(res,400,{error:"A YouTube title is required."});
       if (tags.some(tag=>tag.length>100) || tags.reduce((sum,tag)=>sum+tag.length,0)>500) return send(res,400,{error:"YouTube tags exceed the supported length."});
       const privacyStatus = String(body.privacy_status || "private");
@@ -866,11 +991,15 @@ main{width:min(100%,680px);border:1px solid #665333;border-radius:22px;padding:3
         [mediaAssetId,storyId,integrationId,workspace.id]
       );
       if (!owned.rowCount) return send(res,404,{error:"The video, story, or connected YouTube account was not found in this workspace."});
+      const rightsRecord = await pool.query("SELECT * FROM public.source_assets WHERE id=$1 AND workspace_id=$2", [sourceAssetId,workspace.id]);
+      if (!rightsRecord.rowCount) return send(res,404,{error:"The rights record was not found in this workspace."});
+      try { assertAssetRightsCleared(rightsRecord.rows[0], "youtube"); }
+      catch (error) { return send(res,422,{error:error instanceof Error?error.message:"Asset failed rights preflight.",code:"ASSET_RIGHTS_NOT_CLEARED"}); }
       const created = await pool.query(
-        `INSERT INTO public.publish_reviews(workspace_id,story_id,media_asset_id,integration_id,title,description,tags,category_id,privacy_status,made_for_kids,scheduled_at)
-         VALUES($1,$2,$3,$4,$5,$6,$7::jsonb,$8,$9,$10,$11)
-         RETURNING id,story_id,media_asset_id,integration_id,title,description,tags,category_id,privacy_status,made_for_kids,scheduled_at,status,created_at`,
-        [workspace.id,storyId,mediaAssetId,integrationId,title,description,JSON.stringify(tags),body.category_id?String(body.category_id).slice(0,10):null,privacyStatus,Boolean(body.made_for_kids),scheduledAt]
+        `INSERT INTO public.publish_reviews(workspace_id,story_id,media_asset_id,source_asset_id,integration_id,title,description,tags,category_id,privacy_status,made_for_kids,scheduled_at)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8::jsonb,$9,$10,$11,$12)
+         RETURNING id,story_id,media_asset_id,source_asset_id,integration_id,title,description,tags,category_id,privacy_status,made_for_kids,scheduled_at,status,created_at`,
+        [workspace.id,storyId,mediaAssetId,sourceAssetId,integrationId,title,description,JSON.stringify(tags),body.category_id?String(body.category_id).slice(0,10):null,privacyStatus,Boolean(body.made_for_kids),scheduledAt]
       );
       return send(res,201,{review:created.rows[0]});
     }
@@ -886,6 +1015,13 @@ main{width:min(100%,680px);border:1px solid #665333;border-radius:22px;padding:3
         );
         return rejected.rowCount ? send(res,200,{review:rejected.rows[0]}) : send(res,409,{error:"Only a pending review can be rejected."});
       }
+      const reviewRights = await pool.query(
+        "SELECT a.* FROM public.publish_reviews r JOIN public.source_assets a ON a.id=r.source_asset_id AND a.workspace_id=r.workspace_id WHERE r.id=$1 AND r.workspace_id=$2",
+        [reviewId,workspace.id]
+      );
+      if (!reviewRights.rowCount) return send(res,422,{error:"Publishing review has no valid rights record. Create a new review after registering rights.",code:"ASSET_RIGHTS_NOT_CLEARED"});
+      try { assertAssetRightsCleared(reviewRights.rows[0], "youtube"); }
+      catch (error) { return send(res,422,{error:error instanceof Error?error.message:"Asset failed rights preflight.",code:"ASSET_RIGHTS_NOT_CLEARED"}); }
       const approved = await pool.query(
         "UPDATE public.publish_reviews SET status='approved',approved_by=$3,approved_at=now(),updated_at=now() WHERE id=$1 AND workspace_id=$2 AND status IN ('pending_review','failed') RETURNING id",
         [reviewId,workspace.id,userId]

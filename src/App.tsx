@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import KidsStudio from "./KidsStudio";
-import { createStory, deleteStory as deleteCloudStory, generateScript, getStories, updateStory, getConnectedAccounts, startSocialConnection, getKaggleConnectionStatus, getProductionJobs, createProductionJob, cancelProductionJob, getMediaAssets, downloadMediaAsset, getPublishReviews, createPublishReview, approvePublishReview, rejectPublishReview, getYouTubeAnalytics, generateYouTubeMetadata, type YouTubeAnalyticsReport, type ProductionJob, type MediaAsset, type PublishReview } from "./storyApi";
-import { Activity, BookOpen, Clapperboard, Film, Headphones, Lightbulb, Plus, Search, Settings, Youtube, Languages, X, Pencil, Trash2, Save, FilePenLine } from "lucide-react";
+import RightsDesk from "./RightsDesk";
+import ResearchRadar from "./ResearchRadar";
+import ShortsEditor from "./ShortsEditor";
+import { createStory, deleteStory as deleteCloudStory, generateScript, getStories, updateStory, getConnectedAccounts, startSocialConnection, getKaggleConnectionStatus, getProductionJobs, createProductionJob, cancelProductionJob, getMediaAssets, downloadMediaAsset, getPublishReviews, getRightsAssets, createPublishReview, type RightsAsset, approvePublishReview, rejectPublishReview, getYouTubeAnalytics, generateYouTubeMetadata, type YouTubeAnalyticsReport, type ProductionJob, type MediaAsset, type PublishReview } from "./storyApi";
+import { Activity, BookOpen, Clapperboard, Film, Headphones, Lightbulb, Plus, Search, Settings, Youtube, Languages, X, Pencil, Trash2, Save, FilePenLine, ShieldCheck, Scissors } from "lucide-react";
 
 type Story = { id: string | number; title: string; language: string; status: string; date: string; script: string; updatedAt: number };
 const STORAGE_KEY = "noshaabstudio.stories.v1";
@@ -74,12 +77,12 @@ const BIBLE_STORY_PRESETS = [
 ];
 const PROTESTANT_BIBLE_BOOKS = ["Genesis","Exodus","Leviticus","Numbers","Deuteronomy","Joshua","Judges","Ruth","1 Samuel","2 Samuel","1 Kings","2 Kings","1 Chronicles","2 Chronicles","Ezra","Nehemiah","Esther","Job","Psalms","Proverbs","Ecclesiastes","Song of Solomon","Isaiah","Jeremiah","Lamentations","Ezekiel","Daniel","Hosea","Joel","Amos","Obadiah","Jonah","Micah","Nahum","Habakkuk","Zephaniah","Haggai","Zechariah","Malachi","Matthew","Mark","Luke","John","Acts","Romans","1 Corinthians","2 Corinthians","Galatians","Ephesians","Philippians","Colossians","1 Thessalonians","2 Thessalonians","1 Timothy","2 Timothy","Titus","Philemon","Hebrews","James","1 Peter","2 Peter","1 John","2 John","3 John","Jude","Revelation"];
 const labels = {
-  en: { dashboard:"Dashboard", kids:"Kids Studio", ideas:"Story Ideas", bible:"Holy Bible Stories", stories:"Story Library", voice:"Voice Studio", videos:"Video Studio", publisher:"Publisher", analytics:"Analytics", media:"Media Library", settings:"Settings", writer:"Script Writer", welcome:"Turn original stories into videos.", sub:"Plan, write, produce and publish English and Urdu stories from one place.", create:"New story", search:"Search stories…", pipeline:"Production pipeline", quick:"Quick actions", recent:"Recent stories", empty:"No stories yet. Create your first story.", title:"Story title", language:"Language", cancel:"Cancel", save:"Save draft", draft:"Draft", preview:"Phase 1 preview · Local browser storage" },
-  ur: { dashboard:"ڈیش بورڈ", kids:"بچوں کا اسٹوڈیو", ideas:"کہانی کے خیالات", bible:"بائبل کی کہانیاں", stories:"کہانیوں کی لائبریری", voice:"وائس اسٹوڈیو", videos:"ویڈیو اسٹوڈیو", publisher:"پبلشر", analytics:"تجزیات", media:"میڈیا لائبریری", settings:"ترتیبات", writer:"اسکرپٹ رائٹر", welcome:"اپنی کہانیوں کو ویڈیوز میں بدلیں۔", sub:"ایک جگہ سے اردو اور انگریزی کہانیاں لکھیں، تیار کریں اور شائع کریں۔", create:"نئی کہانی", search:"کہانیاں تلاش کریں…", pipeline:"پروڈکشن پائپ لائن", quick:"فوری اقدامات", recent:"حالیہ کہانیاں", empty:"ابھی کوئی کہانی نہیں۔ پہلی کہانی بنائیں۔", title:"کہانی کا عنوان", language:"زبان", cancel:"منسوخ", save:"ڈرافٹ محفوظ کریں", draft:"ڈرافٹ", preview:"فیز ۱ پیش نظارہ · مقامی براؤزر اسٹوریج" }
+  en: { dashboard:"Dashboard", kids:"Kids Studio", ideas:"Story Ideas", research:"Research Radar", shorts:"Shorts Editor", bible:"Holy Bible Stories", stories:"Story Library", voice:"Voice Studio", videos:"Video Studio", publisher:"Publisher", analytics:"Analytics", media:"Media Library", settings:"Settings", rights:"Rights Desk", writer:"Script Writer", welcome:"Turn original stories into videos.", sub:"Plan, write, produce and publish English and Urdu stories from one place.", create:"New story", search:"Search stories…", pipeline:"Production pipeline", quick:"Quick actions", recent:"Recent stories", empty:"No stories yet. Create your first story.", title:"Story title", language:"Language", cancel:"Cancel", save:"Save draft", draft:"Draft", preview:"Phase 1 preview · Local browser storage" },
+  ur: { dashboard:"ڈیش بورڈ", kids:"بچوں کا اسٹوڈیو", ideas:"کہانی کے خیالات", research:"ریسرچ ریڈار", shorts:"شارٹس ایڈیٹر", bible:"بائبل کی کہانیاں", stories:"کہانیوں کی لائبریری", voice:"وائس اسٹوڈیو", videos:"ویڈیو اسٹوڈیو", publisher:"پبلشر", analytics:"تجزیات", media:"میڈیا لائبریری", settings:"ترتیبات", rights:"حقوق کی جانچ", writer:"اسکرپٹ رائٹر", welcome:"اپنی کہانیوں کو ویڈیوز میں بدلیں۔", sub:"ایک جگہ سے اردو اور انگریزی کہانیاں لکھیں، تیار کریں اور شائع کریں۔", create:"نئی کہانی", search:"کہانیاں تلاش کریں…", pipeline:"پروڈکشن پائپ لائن", quick:"فوری اقدامات", recent:"حالیہ کہانیاں", empty:"ابھی کوئی کہانی نہیں۔ پہلی کہانی بنائیں۔", title:"کہانی کا عنوان", language:"زبان", cancel:"منسوخ", save:"ڈرافٹ محفوظ کریں", draft:"ڈرافٹ", preview:"فیز ۱ پیش نظارہ · مقامی براؤزر اسٹوریج" }
 };
 const nav = [
-  ["dashboard", Activity], ["kids", Clapperboard], ["ideas", Lightbulb], ["bible", BookOpen], ["writer", FilePenLine], ["stories", BookOpen], ["voice", Headphones],
-  ["videos", Film], ["media", Clapperboard], ["publisher", Youtube], ["analytics", Activity], ["settings", Settings]
+  ["dashboard", Activity], ["kids", Clapperboard], ["ideas", Lightbulb], ["research", Search], ["shorts", Scissors], ["bible", BookOpen], ["writer", FilePenLine], ["stories", BookOpen], ["voice", Headphones],
+  ["videos", Film], ["media", Clapperboard], ["publisher", Youtube], ["analytics", Activity], ["rights", ShieldCheck], ["settings", Settings]
 ] as const;
 function loadStories(): Story[] {
   try {
@@ -147,6 +150,8 @@ export default function App() {
   const [connectionMessage,setConnectionMessage] = useState("");
   const [publishReviews,setPublishReviews] = useState<PublishReview[]>([]);
   const [publishAssetId,setPublishAssetId] = useState("");
+  const [rightsAssets,setRightsAssets] = useState<RightsAsset[]>([]);
+  const [publishSourceAssetId,setPublishSourceAssetId] = useState("");
   const [publishIntegrationId,setPublishIntegrationId] = useState("");
   const [publishTitle,setPublishTitle] = useState("");
   const [publishDescription,setPublishDescription] = useState("");
@@ -175,12 +180,14 @@ export default function App() {
     let mounted = true;
     setPublishLoading(true);
     setPublishError("");
-    Promise.all([getMediaAssets(),getConnectedAccounts(),getPublishReviews()])
-      .then(([assets,accounts,reviews]) => {
+    Promise.all([getMediaAssets(),getConnectedAccounts(),getPublishReviews(),getRightsAssets()])
+      .then(([assets,accounts,reviews,rights]) => {
         if (!mounted) return;
         setMediaAssets(assets);
         setConnectedAccounts(accounts);
         setPublishReviews(reviews);
+        setRightsAssets(rights);
+        if (!publishSourceAssetId) { const cleared = rights.find(asset => asset.clearance.cleared && asset.allowed_platforms.includes("youtube")); if (cleared) setPublishSourceAssetId(cleared.id); }
         if (!publishAssetId && assets.length) {
           const firstVideo = assets.find(asset => asset.mime_type.startsWith("video/"));
           if (firstVideo) {
@@ -480,6 +487,7 @@ export default function App() {
   const submitPublishReview = async () => {
     const asset = mediaAssets.find(item => item.id === publishAssetId);
     if (!asset || !asset.story_id) { setPublishError("Choose a generated video linked to a saved story."); return; }
+    if (!publishSourceAssetId) { setPublishError("Register and select a rights-cleared source asset in the Rights Desk first."); return; }
     if (!publishIntegrationId) { setPublishError("Connect and select a YouTube channel first."); return; }
     if (!publishTitle.trim()) { setPublishError("Enter a YouTube title."); return; }
     setPublishBusyId("create"); setPublishError(""); setPublishMessage("");
@@ -488,6 +496,7 @@ export default function App() {
       await createPublishReview({
         story_id: asset.story_id,
         media_asset_id: asset.id,
+        source_asset_id: publishSourceAssetId,
         integration_id: publishIntegrationId,
         title: publishTitle.trim(),
         description: publishDescription,
@@ -607,7 +616,7 @@ export default function App() {
     <main className="main">
       <header className="topbar"><div><span className="muted">WORKSPACE</span><b> / {titleText}</b></div><div className="top-actions"><button className="lang-btn" onClick={()=>setLang(lang==="en"?"ur":"en")}><Languages size={16}/>{lang==="en"?"اردو":"English"}</button><div className="avatar">NS</div></div></header>
       <div className="content">
-        {active==="kids" ? <KidsStudio/> : active==="dashboard" ? <>
+        {active==="rights" ? <RightsDesk/> : active==="research" ? <ResearchRadar/> : active==="shorts" ? <ShortsEditor/> : active==="kids" ? <KidsStudio/> : active==="dashboard" ? <>
           <section className="hero"><div className="hero-copy"><div className="eyebrow"><span className="spark"/> CREATOR WORKSPACE</div><h1>One topic. A complete production workflow.</h1><p>Choose a story, nursery rhyme or documentary topic. NOSHAAB STUDIO coordinates script, storyboard, visuals, voice, editing, thumbnails and publishing.</p><div className="hero-buttons"><button className="primary" onClick={openNew}><Plus size={17}/>{t.create}</button><button className="secondary" onClick={()=>setActive("publisher")}><Youtube size={17}/>Connect YouTube</button></div></div><div className="hero-art"><div className="glow"/><div className="art-tile"><Clapperboard size={38}/><small>ORIGINAL</small><b>STORY → VIDEO</b></div></div></section>
           <div className="preview"><span>{cloudStatus.toUpperCase()}</span> Cloud sync is attempted when the service is available. A local browser cache is kept as a fallback.</div>
           <section className="stats"><Stat icon={BookOpen} label="Stories" value={String(stories.length)} note={cloudStatus==="Cloud library synced"?"Private cloud library":"Local cache / sync pending"}/> <Stat icon={Activity} label="Drafts" value={String(stories.filter(s=>s.status==="Draft").length)} note="Ready for production"/><Stat icon={Film} label="Ready to produce" value="0" note="Rendering engine not connected"/><Stat icon={Youtube} label="Published" value="0" note="YouTube not connected"/></section>
@@ -702,7 +711,7 @@ export default function App() {
           </div>}
           <div className="preview"><span>SECURE CONNECTION DESIGN</span> Each platform account will be stored separately under your private workspace. Disconnecting one account will not affect other accounts or platforms.</div>
         </> : active==="publisher" ? <>
-          <div className="page-head"><div><div className="eyebrow">HUMAN-APPROVED DISTRIBUTION</div><h1>Publisher</h1><p className="page-subtitle">AI prepares the video and metadata. Nothing uploads until you review and approve the exact publishing request.</p></div><button className="secondary" onClick={()=>{setPublishLoading(true);Promise.all([getMediaAssets(),getConnectedAccounts(),getPublishReviews()]).then(([assets,accounts,reviews])=>{setMediaAssets(assets);setConnectedAccounts(accounts);setPublishReviews(reviews);}).catch(error=>setPublishError(error instanceof Error?error.message:"Unable to refresh publishing workspace.")).finally(()=>setPublishLoading(false));}} disabled={publishLoading}>{publishLoading?"Refreshing…":"Refresh"}</button></div>
+          <div className="page-head"><div><div className="eyebrow">HUMAN-APPROVED DISTRIBUTION</div><h1>Publisher</h1><p className="page-subtitle">AI prepares the video and metadata. Nothing uploads until you review and approve the exact publishing request.</p></div><button className="secondary" onClick={()=>{setPublishLoading(true);Promise.all([getMediaAssets(),getConnectedAccounts(),getPublishReviews(),getRightsAssets()]).then(([assets,accounts,reviews,rights])=>{setMediaAssets(assets);setConnectedAccounts(accounts);setPublishReviews(reviews);setRightsAssets(rights);}).catch(error=>setPublishError(error instanceof Error?error.message:"Unable to refresh publishing workspace.")).finally(()=>setPublishLoading(false));}} disabled={publishLoading}>{publishLoading?"Refreshing…":"Refresh"}</button></div>
           <div className="preview"><span>MANDATORY REVIEW GATE</span> No upload occurs when a video is generated or submitted. Only a workspace owner can approve a request and trigger its YouTube upload.</div>
           {publishError&&<div className="writer-error" role="alert">{publishError}</div>}
           {publishMessage&&<div className="preview"><span>STATUS</span>{publishMessage}</div>}
@@ -714,6 +723,12 @@ export default function App() {
               <option value="">Select a generated video…</option>
               {mediaAssets.filter(asset=>asset.mime_type==="video/mp4"||asset.mime_type==="video/webm").map(asset=><option key={asset.id} value={asset.id}>{asset.file_name} · {(Number(asset.file_size)/1024/1024).toFixed(1)} MB</option>)}
             </select>
+            <label>Rights record (required)</label>
+            <select className="field" value={publishSourceAssetId} onChange={e=>setPublishSourceAssetId(e.target.value)}>
+              <option value="">Select a cleared rights record…</option>
+              {rightsAssets.filter(asset=>asset.clearance.cleared && asset.allowed_platforms.includes("youtube")).map(asset=><option key={asset.id} value={asset.id}>{asset.title} · {asset.rights_status.replace(/_/g," ")}</option>)}
+            </select>
+            {!rightsAssets.some(asset=>asset.clearance.cleared && asset.allowed_platforms.includes("youtube"))&&<small className="modal-note">No cleared rights records are available. Open Rights Desk and register your original or licensed source first.</small>}
             <label>YouTube channel</label>
             <select className="field" value={publishIntegrationId} onChange={e=>setPublishIntegrationId(e.target.value)}>
               <option value="">Select connected YouTube channel…</option>
@@ -730,7 +745,7 @@ export default function App() {
               <label style={{flex:1,minWidth:220}}>Scheduled publish time (optional)<input className="field" type="datetime-local" value={publishSchedule} onChange={e=>setPublishSchedule(e.target.value)}/></label>
             </div>
             <label className="task"><input type="checkbox" checked={publishMadeForKids} onChange={e=>setPublishMadeForKids(e.target.checked)}/> Made for kids (set accurately for this video)</label>
-            <div className="studio-actions"><button className="primary" onClick={submitPublishReview} disabled={publishBusyId==="create"||!publishAssetId||!publishIntegrationId||!publishTitle.trim()}>{publishBusyId==="create"?"Submitting…":"Submit for review"}</button></div>
+            <div className="studio-actions"><button className="primary" onClick={submitPublishReview} disabled={publishBusyId==="create"||!publishAssetId||!publishSourceAssetId||!publishIntegrationId||!publishTitle.trim()}>{publishBusyId==="create"?"Submitting…":"Submit for review"}</button></div>
             <small className="modal-note">Scheduled YouTube videos are held private until the selected publish time, then become public. Choose Public visibility when scheduling. Your approval is still required before upload.</small>
           </section>
           <section className="panel" style={{marginTop:18}}>
