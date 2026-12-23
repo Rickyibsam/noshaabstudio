@@ -29,6 +29,9 @@ jobs:
       - name: Validate backend JavaScript
         run: node --check server/index.js
 
+      - name: Validate rights API and run rights clearance tests
+        run: node --check server/rights-api.js && node --check server/rights.js && node --test server/rights.test.js
+
       - name: Test publishing approval safeguards
         run: node --test tests/publishing-review-policy.test.js
 
