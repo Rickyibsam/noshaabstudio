@@ -102,8 +102,8 @@ export default function ShortsEditor() {
         if(video.currentTime>=end){video.pause();if(recorder.state!=="inactive")recorder.stop();return;}
         requestAnimationFrame(draw);
       };
-      video.pause();video.currentTime=start;
-      await new Promise<void>(resolve=>{video.onseeked=()=>resolve();});
+      video.pause();
+      if(Math.abs(video.currentTime-start)>0.05){video.currentTime=start;await new Promise<void>(resolve=>{video.onseeked=()=>resolve();});}
       recorder.start(250);
       await video.play();
       requestAnimationFrame(draw);
