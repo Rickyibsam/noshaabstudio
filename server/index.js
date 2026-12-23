@@ -714,6 +714,42 @@ main{width:min(100%,680px);border:1px solid #665333;border-radius:22px;padding:3
       );
       return send(res,200,{media:result.rows.map(row=>({...row,download_url:row.rights_cleared?API_ORIGIN+"/media/"+row.id:null}))});
     }
+    const shortsExportMatch=url.pathname.match(/^\/media\/([0-9a-f-]{36})\/shorts$/i);
+    if(req.method==="POST" && shortsExportMatch) {
+      const contentType=String(req.headers["content-type"]||"").split(";")[0].trim().toLowerCase();
+      if(!["video/webm","video/mp4"].includes(contentType)) return send(res,415,{error:"Shorts export must be MP4 or WebM."});
+      let metadata={};
+      try { metadata=JSON.parse(Buffer.from(String(req.headers["x-media-metadata"]||""),"base64url").toString("utf8")); }
+      catch { return send(res,400,{error:"Shorts validation metadata is missing or invalid."}); }
+      const validation=metadata.validation||{};
+      const duration=Number(validation.duration),width=Number(validation.width),height=Number(validation.height);
+      if(width!==1080||height!==1920||!Number.isFinite(duration)||duration<1||duration>180||validation.has_audio!==true)
+        return send(res,422,{error:"Shorts must be vertical 1080x1920, 1–180 seconds, with an audio stream."});
+      const bytes=await readRawBody(req,100*1024*1024);
+      if(bytes.length<1024) return send(res,400,{error:"Shorts file is empty or invalid."});
+      const client=await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const source=await client.query(
+          "SELECT m.id,m.story_id,m.source_asset_id,a.rights_status FROM public.media_assets m JOIN public.source_assets a ON a.id=m.source_asset_id AND a.workspace_id=m.workspace_id WHERE m.id=$1 AND m.workspace_id=$2 AND public.noshaab_asset_rights_cleared(m.workspace_id,m.source_asset_id,'youtube')=true FOR UPDATE OF m",
+          [shortsExportMatch[1],workspace.id]
+        );
+        if(!source.rowCount){await client.query("ROLLBACK");return send(res,403,{error:"Shorts export blocked: the source media has no currently cleared YouTube rights record."});}
+        const row=source.rows[0];
+        const fileName="shorts-"+row.id+"-"+Date.now()+".webm";
+        const inserted=await client.query(
+          "INSERT INTO public.media_assets(workspace_id,story_id,job_id,file_name,mime_type,file_size,file_data,metadata,source_asset_id) VALUES($1,$2,NULL,$3,$4,$5,$6,$7::jsonb,$8) RETURNING id,file_name,mime_type,file_size,created_at,source_asset_id",
+          [workspace.id,row.story_id,fileName,contentType,bytes.length,bytes,JSON.stringify({source:"browser-shorts-editor",source_media_id:row.id,validation:{duration,width,height,has_audio:true}}),row.source_asset_id]
+        );
+        await client.query(
+          "INSERT INTO public.asset_rights_events(workspace_id,source_asset_id,event_type,actor_user_id,details) VALUES($1,$2,'used_in_export',$3,$4::jsonb)",
+          [workspace.id,row.source_asset_id,userId,JSON.stringify({source_media_id:row.id,export_media_id:inserted.rows[0].id,duration})]
+        );
+        await client.query("COMMIT");
+        return send(res,201,{media:{...inserted.rows[0],rights_status:row.rights_status,rights_cleared:true,download_url:API_ORIGIN+"/media/"+inserted.rows[0].id}});
+      } catch(error){await client.query("ROLLBACK");throw error;}
+      finally{client.release();}
+    }
     const mediaRightsMatch=url.pathname.match(/^\/media\/([0-9a-f-]{36})\/rights$/i);
     if(req.method==="PATCH" && mediaRightsMatch) {
       const body=await readBody(req);
