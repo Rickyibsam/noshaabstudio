@@ -52,7 +52,7 @@ export default function RightsDesk() {
           <input className="rounded-lg border p-2 text-sm sm:col-span-2" placeholder="Source URL (HTTPS)" value={form.source_url} onChange={e=>setForm({...form,source_url:e.target.value})}/>
           <input className="rounded-lg border p-2 text-sm" placeholder="Creator / channel" value={form.source_channel} onChange={e=>setForm({...form,source_channel:e.target.value})}/>
           <select className="rounded-lg border p-2 text-sm" value={form.rights_status} onChange={e=>setForm({...form,rights_status:e.target.value})}>
-            {["unknown","original","public_domain","creative_commons","permission_granted","licensed","blocked"].map(v=><option key={v} value={v}>{v.replaceAll("_"," ")}</option>)}
+            {["unknown","original","public_domain","creative_commons","permission_granted","licensed","blocked"].map(v=><option key={v} value={v}>{v.replace(/_/g," ")}</option>)}
           </select>
           <input className="rounded-lg border p-2 text-sm" placeholder="Licence name (e.g. CC BY 4.0)" value={form.licence_name} onChange={e=>setForm({...form,licence_name:e.target.value})}/>
           <input className="rounded-lg border p-2 text-sm" placeholder="Licence URL (HTTPS)" value={form.licence_url} onChange={e=>setForm({...form,licence_url:e.target.value})}/>
@@ -77,9 +77,9 @@ export default function RightsDesk() {
     <div className="rounded-xl border bg-white">
       <div className="flex items-center justify-between border-b p-4"><h3 className="font-semibold">Registered assets</h3><span className="text-xs text-slate-500">{assets.length} records</span></div>
       {loading ? <p className="p-5 text-sm text-slate-500">Loading rights records…</p> : assets.length === 0 ? <p className="p-5 text-sm text-slate-500">No rights records yet. Register your original or licensed assets above.</p> : <div className="divide-y">{assets.map(asset=><article key={asset.id} className="flex flex-wrap items-center justify-between gap-3 p-4">
-        <div className="min-w-0"><p className="font-medium">{asset.title}</p><p className="mt-1 truncate text-xs text-slate-500">{asset.source_channel || asset.source_url || "Original / internal asset"}</p><p className="mt-1 text-xs text-slate-500">{asset.rights_status.replaceAll("_"," ")}</p></div>
-        <div className="flex items-center gap-3">{asset.clearance.cleared ? <span className="text-xs font-medium text-emerald-700"><ShieldCheck size={15} className="mr-1 inline"/>Clearance passed</span> : <span title={asset.clearance.reasons.join(" ")} className="text-xs font-medium text-amber-700"><ShieldAlert size={15} className="mr-1 inline"/>Blocked: {asset.clearance.reason}</span>}
-          <select className="rounded-lg border p-2 text-xs" value={asset.rights_status} onChange={e=>void updateStatus(asset,e.target.value)} aria-label={"Change rights status for "+asset.title}>{["unknown","original","public_domain","creative_commons","permission_granted","licensed","blocked"].map(v=><option key={v} value={v}>{v.replaceAll("_"," ")}</option>)}</select>
+        <div className="min-w-0"><p className="font-medium">{asset.title}</p><p className="mt-1 truncate text-xs text-slate-500">{asset.source_channel || asset.source_url || "Original / internal asset"}</p><p className="mt-1 text-xs text-slate-500">{asset.rights_status.replace(/_/g," ")}</p></div>
+        <div className="flex items-center gap-3">{asset.clearance.cleared ? <span className="text-xs font-medium text-emerald-700"><ShieldCheck size={15} className="mr-1 inline"/>Clearance passed</span> : <span title={asset.clearance.reasons.join(" ")s.join(" ")} className="text-xs font-medium text-amber-700"><ShieldAlert size={15} className="mr-1 inline"/>Blocked: {asset.clearance.reason}</span>}
+          <select className="rounded-lg border p-2 text-xs" value={asset.rights_status} onChange={e=>void updateStatus(asset,e.target.value)} aria-label={"Change rights status for "+asset.title}>{["unknown","original","public_domain","creative_commons","permission_granted","licensed","blocked"].map(v=><option key={v} value={v}>{v.replace(/_/g," ")}</option>)}</select>
         </div>
       </article>)}</div>}
     </div>
