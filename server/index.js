@@ -2,6 +2,8 @@ import http from "node:http";
 import { randomBytes, createHash, createCipheriv, createDecipheriv, timingSafeEqual } from "node:crypto";
 import { Pool } from "pg";
 import { createRemoteJWKSet, jwtVerify } from "jose";
+import { handleRightsApi } from "./rights-api.js";
+import { assertAssetRightsCleared } from "./rights.js";
 
 const PORT = Number(process.env.PORT || 10000);
 const ORIGINS = new Set(["https://noshaabstudio.onrender.com", "http://localhost:5173"]);
@@ -693,6 +695,8 @@ main{width:min(100%,680px);border:1px solid #665333;border-radius:22px;padding:3
       }
     }
     const workspace = await workspaceForUser(userId);
+    const rightsResponse = await handleRightsApi({ req, res, url, pool, workspace, userId, send });
+    if (rightsResponse !== null) return rightsResponse;
     if (req.method === "GET" && url.pathname === "/media") {
       const result=await pool.query(
         "SELECT id,story_id,job_id,file_name,mime_type,file_size,metadata,created_at FROM public.media_assets WHERE workspace_id=$1 ORDER BY created_at DESC LIMIT 200",
