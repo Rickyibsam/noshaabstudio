@@ -224,7 +224,7 @@ export async function uploadShortExport(sourceMediaId:string, blob:Blob, validat
   const tokenResult:any=await authClient.token();
   const token=tokenResult?.data?.token;
   if(!token) throw new Error(tokenResult?.error?.message || "Your secure session token is unavailable.");
-  const metadata=btoa(JSON.stringify({validation})).replace(/\\+/g,"-").replace(/\\//g,"_").replace(/=+$/,"");
+  const metadata=btoa(JSON.stringify({validation})).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
   const response=await fetch(new URL("media/"+encodeURIComponent(sourceMediaId)+"/shorts",backendApiUrl),{
     method:"POST",
     headers:{Authorization:`Bearer ${token}`,"Content-Type":blob.type||"video/webm","X-Media-Metadata":metadata},
