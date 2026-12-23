@@ -8,9 +8,9 @@ test("unknown and blocked assets fail closed", () => {
 });
 
 test("original assets require ownership and platform scope", () => {
-  assert.equal(evaluateAssetRights({ rights_status: "original", created_by: "workspace", allowed_platforms: ["youtube"] }).cleared, true);
+  assert.equal(evaluateAssetRights({ rights_status: "original", source_channel: "Noshaab Studio", allowed_platforms: ["youtube"] }).cleared, true);
   assert.equal(evaluateAssetRights({ rights_status: "original", allowed_platforms: ["youtube"] }).cleared, false);
-  assert.equal(evaluateAssetRights({ rights_status: "original", created_by: "workspace", allowed_platforms: ["instagram"] }).cleared, false);
+  assert.equal(evaluateAssetRights({ rights_status: "original", source_channel: "Noshaab Studio", allowed_platforms: ["instagram"] }).cleared, false);
 });
 
 test("Creative Commons requires exact licence details", () => {
