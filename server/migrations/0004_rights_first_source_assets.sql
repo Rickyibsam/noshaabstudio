@@ -71,3 +71,6 @@ $$;
 
 COMMENT ON TABLE public.source_assets IS 'Rights ledger for source media; discovery does not grant reuse permission.';
 COMMENT ON TABLE public.asset_rights_events IS 'Audit trail for rights reviews and asset use.';
+
+ALTER TABLE public.publish_reviews ADD COLUMN IF NOT EXISTS source_asset_id uuid REFERENCES public.source_assets(id) ON DELETE RESTRICT;
+CREATE INDEX IF NOT EXISTS publish_reviews_source_asset_idx ON public.publish_reviews(workspace_id, source_asset_id);
