@@ -145,6 +145,13 @@ export type YouTubeAnalyticsReport = {
   kind?: string;
   [key:string]: unknown;
 };
+export type ResearchVideo = { id:string; title:string; channelTitle:string; publishedAt:string; thumbnail:string|null; views:number; likes:number; comments:number; duration:string; viewsPerDay:number; url:string };
+export async function searchYouTubeResearch(integrationId:string, query:string):Promise<ResearchVideo[]> {
+  const params=new URLSearchParams({integration_id:integrationId,q:query});
+  const result=await requestFrom<{videos:ResearchVideo[]}>(backendApiUrl,"research/youtube?"+params.toString());
+  return result?.videos ?? [];
+}
+
 export async function getYouTubeAnalytics(integrationId:string,startDate:string,endDate:string,reportType:"daily"|"videos"="daily"):Promise<YouTubeAnalyticsReport>{
   const params=new URLSearchParams({integration_id:integrationId,start_date:startDate,end_date:endDate,report_type:reportType});
   const result=await requestFrom<{analytics:YouTubeAnalyticsReport}>(backendApiUrl,"analytics/youtube?"+params.toString());
