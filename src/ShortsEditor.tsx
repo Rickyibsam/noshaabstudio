@@ -79,18 +79,18 @@ export default function ShortsEditor() {
         if(hook.trim()){
           ctx.save();ctx.fillStyle="rgba(0,0,0,.58)";ctx.fillRect(48,110,984,250);
           ctx.font="bold 68px Arial";ctx.textAlign="center";ctx.textBaseline="middle";ctx.lineWidth=7;ctx.strokeStyle="#000";
-          const words=hook.trim().split(/\\s+/);let line="",lines:string[]=[];
+          const words=hook.trim().split(/\s+/);let line="",lines:string[]=[];
           for(const word of words){const next=line?line+" "+word:word;if(ctx.measureText(next).width>900&&line){lines.push(line);line=word;}else line=next;}
           if(line)lines.push(line);lines.slice(0,3).forEach((v,i)=>{const y=190+(i-(Math.min(lines.length,3)-1)/2)*78;ctx.strokeText(v,540,y);ctx.fillStyle="#fff";ctx.fillText(v,540,y);});
           ctx.restore();
         }
         if(captions.trim()){
-          const lines=captions.split(/\\n+/).map(v=>v.trim()).filter(Boolean);
+          const lines=captions.split(/\n+/).map(v=>v.trim()).filter(Boolean);
           const index=Math.min(lines.length-1,Math.floor((video.currentTime-start)/Math.max(.1,(end-start)/lines.length)));
           const caption=lines[index]||"";
           if(caption){
             ctx.save();ctx.font="bold 54px Arial";ctx.textAlign="center";ctx.textBaseline="middle";
-            const words=caption.split(/\\s+/);let line="",wrapped:string[]=[];
+            const words=caption.split(/\s+/);let line="",wrapped:string[]=[];
             for(const word of words){const next=line?line+" "+word:word;if(ctx.measureText(next).width>900&&line){wrapped.push(line);line=word;}else line=next;}
             if(line)wrapped.push(line);
             const visible=wrapped.slice(0,2),height=visible.length*66+36,top=1700-height;
