@@ -62,9 +62,9 @@ AS $$
       AND p_platform = ANY(a.allowed_platforms)
       AND (a.valid_until IS NULL OR a.valid_until > now())
       AND (
-        a.rights_status IN ('original','public_domain')
+        (a.rights_status = 'public_domain' OR (a.rights_status = 'original' AND NULLIF(BTRIM(a.source_channel),'') IS NOT NULL))
         OR (a.rights_status = 'creative_commons' AND a.licence_name IS NOT NULL AND a.licence_url IS NOT NULL)
-        OR (a.rights_status IN ('permission_granted','licensed') AND (a.permission_evidence_url IS NOT NULL OR a.licence_url IS NOT NULL))
+        OR (a.rights_status IN ('permission_granted','licensed') AND (a.permission_evidence_url ~ '^https://' OR a.licence_url ~ '^https://'))
       )
   );
 $$;
