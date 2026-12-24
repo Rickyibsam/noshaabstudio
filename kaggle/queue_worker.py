@@ -38,6 +38,9 @@ def _run_async_in_thread(coro) -> None:
 
 
 API_BASE = os.getenv("NOSHAAB_API_URL", "https://noshaabstudio-api.onrender.com").rstrip("/")
+# Wan 2.2 TI2V-5B is the default unified text/image-to-video checkpoint.
+# Kaggle GPU memory varies; override this with a compatible model only when needed.
+WAN_MODEL_ID = os.getenv("NOSHAAB_WAN_MODEL_ID", "Wan-AI/Wan2.2-TI2V-5B-Diffusers").strip()
 SUPPORTED = {"visuals", "long_video", "shorts", "voice", "thumbnail"}
 
 
@@ -291,7 +294,7 @@ class StudioWorker:
                 while not heartbeat_stop.wait(60):
                     try:
                         self.progress(job["id"], "running", 5)
-                        print("Wan 2.1 is still loading; production job remains active.")
+                        print(f"{WAN_MODEL_ID} is still loading; production job remains active.")
                     except Exception as heartbeat_error:
                         print("Progress heartbeat warning:", heartbeat_error)
             heartbeat = threading.Thread(target=keep_model_load_alive, daemon=True)
@@ -299,7 +302,7 @@ class StudioWorker:
             try:
                 # Reduce peak host-RAM usage while loading model weights.
                 pipe = WanPipeline.from_pretrained(
-                    "Wan-AI/Wan2.1-T2V-1.3B-Diffusers",
+                    WAN_MODEL_ID,
                     torch_dtype=torch.float16,
                     low_cpu_mem_usage=True,
                 )
@@ -311,7 +314,7 @@ class StudioWorker:
                     pipe.enable_vae_tiling()
                 self._video_pipe = pipe
                 self._torch = torch
-                print("Wan 2.1 model cached for subsequent video jobs in this Kaggle session.")
+                print(f"{WAN_MODEL_ID} model cached for subsequent video jobs in this Kaggle session.")
             finally:
                 heartbeat_stop.set()
                 heartbeat.join(timeout=3)
