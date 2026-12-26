@@ -98,7 +98,7 @@ function loadStories(): Story[] {
 }
 export default function App() {
   const [lang,setLang] = useState<"en"|"ur">("en");
-  const [active,setActive] = useState("dashboard");
+  const [active,setActive] = useState("wan");
   const [stories,setStories] = useState<Story[]>(loadStories);
   const [query,setQuery] = useState("");
   const [modal,setModal] = useState(false);
