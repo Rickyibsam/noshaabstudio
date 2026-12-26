@@ -44,6 +44,8 @@ export default function WanStudio({ initialPanel = "create" }: { initialPanel?: 
   const [voiceTitle, setVoiceTitle] = useState("");
   const fileRef = useRef<HTMLInputElement|null>(null);
 
+  useEffect(() => { setPanel(initialPanel); }, [initialPanel]);
+
   const refresh = async () => {
     setLoading(true);
     try { setJobs(await getProductionJobs()); }
