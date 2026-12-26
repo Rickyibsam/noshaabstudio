@@ -144,6 +144,45 @@ def assemble_narrated_video(
     return report
 
 
+
+def create_original_music_bed(output_path: Path, duration_seconds: float, sample_rate: int = 22050) -> Path:
+    """Synthesize a quiet, original ambient chord bed; no sampled/copyrighted audio."""
+    import wave
+    import numpy as np
+
+    duration = max(1.0, min(float(duration_seconds), 3600.0))
+    total = int(duration * sample_rate)
+    audio = np.zeros(total, dtype=np.float32)
+    progressions = [
+        (261.63, 329.63, 392.00),
+        (220.00, 261.63, 329.63),
+        (174.61, 220.00, 261.63),
+        (196.00, 246.94, 293.66),
+    ]
+    chord_seconds = 4.0
+    for chord_index, start in enumerate(np.arange(0.0, duration, chord_seconds)):
+        end = min(duration, start + chord_seconds)
+        first, last = int(start * sample_rate), int(end * sample_rate)
+        t = np.arange(last - first, dtype=np.float32) / sample_rate
+        envelope = np.minimum(1.0, t / 0.8) * np.minimum(1.0, np.maximum(0.0, (end - start - t) / 0.9))
+        chord = np.zeros_like(t)
+        for frequency in progressions[chord_index % len(progressions)]:
+            chord += np.sin(2 * np.pi * frequency * t)
+            chord += 0.22 * np.sin(2 * np.pi * frequency * 2.0 * t)
+        audio[first:last] += (chord / 3.66) * envelope * 0.10
+    peak = float(np.max(np.abs(audio))) if audio.size else 0.0
+    if peak > 0.8:
+        audio *= 0.8 / peak
+    pcm = (np.clip(audio, -1.0, 1.0) * 32767).astype("<i2")
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    with wave.open(str(output_path), "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(sample_rate)
+        wav.writeframes(pcm.tobytes())
+    return output_path
+
+
 def write_manifest(output_path: Path, report: dict[str, Any], *, format_name: str, language: str) -> Path:
     manifest = output_path.with_suffix(".manifest.json")
     manifest.write_text(json.dumps({
