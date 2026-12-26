@@ -491,7 +491,7 @@ class StudioWorker:
 
     def render_final_media(self, job: dict, raw_video: Path, output_dir: Path) -> Path:
         """Add narration, Whisper captions and an explicitly supplied licensed music bed."""
-        from media_pipeline import assemble_narrated_video, format_srt, write_manifest
+        from media_pipeline import assemble_narrated_video, format_srt, write_manifest, probe_media, create_original_music_bed
         language = str(job.get("language") or "en")
         self.progress(job["id"], "running", 90)
         narration = self.generate_voice(job, output_dir)
@@ -500,6 +500,11 @@ class StudioWorker:
         music = Path(configured_music) if configured_music else None
         if music and not music.is_file():
             raise RuntimeError("NOSHAAB_MUSIC_PATH is set but the licensed music file was not found.")
+        if music is None and os.getenv("NOSHAAB_AUTO_MUSIC", "true").strip().lower() not in {"0", "false", "no"}:
+            music = output_dir / f"{raw_video.stem}_original_music.wav"
+            narration_info = probe_media(narration, require_video=False)
+            create_original_music_bed(music, narration_info["duration"])
+            print("Original synthesized background music bed created (no third-party track).")
         final_path = output_dir / f"{raw_video.stem}_final.mp4"
         report = assemble_narrated_video(
             raw_video, narration, final_path, subtitles_path=subtitles,
