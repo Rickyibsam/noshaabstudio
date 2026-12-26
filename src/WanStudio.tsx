@@ -1,72 +1,158 @@
-import { useEffect, useState } from "react";
-import { Activity, Clapperboard, Film, RefreshCw, Sparkles } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Activity, AudioLines, Clapperboard, Film, ImagePlus, Mic2, RefreshCw, Scissors, Sparkles, Video, WandSparkles } from "lucide-react";
+import ShortsEditor from "./ShortsEditor";
 import { createStory, createProductionJob, getProductionJobs, type ProductionJob } from "./storyApi";
 
+type Mode = "text" | "image";
+type Panel = "create" | "voice" | "edit" | "queue";
+
+async function compressImage(file: File): Promise<string> {
+  if (!file.type.startsWith("image/")) throw new Error("Please select a JPG, PNG or WebP image.");
+  const image = await createImageBitmap(file);
+  const scale = Math.min(1, 768 / Math.max(image.width, image.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(1, Math.round(image.width * scale));
+  canvas.height = Math.max(1, Math.round(image.height * scale));
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("Your browser could not prepare this image.");
+  context.drawImage(image, 0, 0, canvas.width, canvas.height);
+  const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(value => value ? resolve(value) : reject(new Error("Image compression failed.")), "image/jpeg", 0.72));
+  if (blob.size > 300_000) throw new Error("Image is still too large after compression. Please choose a smaller image.");
+  return await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ""));
+    reader.onerror = () => reject(new Error("Could not read the selected image."));
+    reader.readAsDataURL(blob);
+  });
+}
+
 export default function WanStudio() {
-  const [title,setTitle]=useState("");
-  const [prompt,setPrompt]=useState("");
-  const [language,setLanguage]=useState("English");
-  const [format,setFormat]=useState<"shorts"|"long_video">("shorts");
-  const [busy,setBusy]=useState(false);
-  const [error,setError]=useState("");
-  const [message,setMessage]=useState("");
-  const [jobs,setJobs]=useState<ProductionJob[]>([]);
-  const [loading,setLoading]=useState(false);
+  const [panel, setPanel] = useState<Panel>("create");
+  const [mode, setMode] = useState<Mode>("text");
+  const [title, setTitle] = useState("");
+  const [prompt, setPrompt] = useState("");
+  const [language, setLanguage] = useState("English");
+  const [format, setFormat] = useState<"shorts" | "long_video">("shorts");
+  const [imageData, setImageData] = useState("");
+  const [imageName, setImageName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [jobs, setJobs] = useState<ProductionJob[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [voiceText, setVoiceText] = useState("");
+  const [voiceTitle, setVoiceTitle] = useState("");
+  const fileRef = useRef<HTMLInputElement|null>(null);
 
-  const refresh=async()=>{
-    setLoading(true);setError("");
-    try{setJobs(await getProductionJobs());}
-    catch(e){setError(e instanceof Error?e.message:"Could not load production jobs.");}
-    finally{setLoading(false);}
+  const refresh = async () => {
+    setLoading(true);
+    try { setJobs(await getProductionJobs()); }
+    catch (e) { setError(e instanceof Error ? e.message : "Could not load production queue."); }
+    finally { setLoading(false); }
   };
-  useEffect(()=>{void refresh();},[]);
+  useEffect(() => {
+    void refresh();
+    const timer = window.setInterval(() => { void getProductionJobs().then(setJobs).catch(() => undefined); }, 10000);
+    return () => window.clearInterval(timer);
+  }, []);
 
-  const submit=async()=>{
-    if(!title.trim()||!prompt.trim())return;
-    setBusy(true);setError("");setMessage("");
-    try{
-      const story=await createStory({title:title.trim(),language,script:prompt.trim()});
-      if(!story?.id)throw new Error("Story was saved but the production job could not be started. Refresh Story Library before retrying.");
-      const job=await createProductionJob(String(story.id),format);
-      setMessage("Job queued successfully. Keep the Kaggle worker notebook running to process it.");
-      setTitle("");setPrompt("");
-      setJobs(current=>[job,...current.filter(item=>item.id!==job.id)]);
+  const activeJobs = useMemo(() => jobs.filter(j => j.status === "queued" || j.status === "running").length, [jobs]);
+  const chooseImage = async (file?: File) => {
+    if (!file) return;
+    setError(""); setNotice("");
+    try {
+      const encoded = await compressImage(file);
+      setImageData(encoded); setImageName(file.name);
+      setNotice("Reference image prepared. It will be sent securely with this story job.");
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not prepare image."); }
+  };
+
+  const createVideo = async () => {
+    if (!title.trim() || !prompt.trim() || (mode === "image" && !imageData)) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const payload = JSON.stringify({ noshaab_payload_version: 1, text: prompt.trim(), image_data: mode === "image" ? imageData : null, generation_mode: mode });
+      const story = await createStory({ title: title.trim(), language, script: payload });
+      if (!story?.id) throw new Error("Could not save the production brief.");
+      const job = await createProductionJob(String(story.id), format);
+      setNotice("Wan 2.2 job added to the secure queue. Keep the Kaggle GPU notebook running.");
+      setJobs(current => [job, ...current.filter(item => item.id !== job.id)]);
+      setTitle(""); setPrompt(""); setImageData(""); setImageName("");
+      setPanel("queue");
       await refresh();
-    }catch(e){setError(e instanceof Error?e.message:"Unable to queue Wan video job.");}
-    finally{setBusy(false);}
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not create the video job."); }
+    finally { setBusy(false); }
   };
 
-  const statusColor=(status:string)=>status==="completed"?"#16845b":status==="failed"?"#c34e4e":status==="running"?"#356bd6":"#8a8f98";
+  const createVoice = async () => {
+    if (!voiceTitle.trim() || !voiceText.trim()) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const story = await createStory({ title: voiceTitle.trim(), language, script: voiceText.trim() });
+      if (!story?.id) throw new Error("Could not save the narration script.");
+      const job = await createProductionJob(String(story.id), "voice");
+      setNotice("Voice job queued. The Kaggle worker will create narration audio.");
+      setJobs(current => [job, ...current.filter(item => item.id !== job.id)]);
+      setPanel("queue");
+      await refresh();
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not queue voice generation."); }
+    finally { setBusy(false); }
+  };
+
+  const statusColor = (status: string) => status === "completed" ? "#16845b" : status === "failed" ? "#c34e4e" : status === "running" ? "#356bd6" : "#8a8f98";
   return <div className="wan-studio">
-    <div className="page-head"><div><div className="eyebrow">OPEN VIDEO MODEL · KAGGLE GPU WORKER</div><h1>Wan 2.2 Studio</h1><p className="page-subtitle">Create original video jobs from text prompts. Your Kaggle notebook supplies temporary GPU compute; generated files return to your private Media Library.</p></div><button className="secondary" onClick={()=>void refresh()} disabled={loading}><RefreshCw size={15}/>{loading?"Refreshing…":"Refresh jobs"}</button></div>
+    <div className="page-head">
+      <div><div className="eyebrow">OPEN-SOURCE VIDEO PRODUCTION · KAGGLE GPU</div><h1>Wan 2.2 Production Studio</h1><p className="page-subtitle">Generate original scenes, create narration, edit Shorts and manage every render from one workspace.</p></div>
+      <button className="secondary" onClick={() => void refresh()} disabled={loading}><RefreshCw size={15}/>{loading ? "Refreshing…" : "Refresh"}</button>
+    </div>
     <section className="stats">
-      <div className="stat-card"><div className="stat-top"><span>Model target</span><Sparkles size={18}/></div><strong>Wan 2.2</strong><small>TI2V-5B Diffusers checkpoint</small></div>
-      <div className="stat-card"><div className="stat-top"><span>Compute</span><Activity size={18}/></div><strong>Free Kaggle</strong><small>Subject to GPU quota and availability</small></div>
-      <div className="stat-card"><div className="stat-top"><span>Queue</span><Film size={18}/></div><strong>{jobs.filter(j=>j.status==="queued"||j.status==="running").length}</strong><small>Queued or running jobs</small></div>
+      <div className="stat-card"><div className="stat-top"><span>Video model</span><Sparkles size={18}/></div><strong>Wan 2.2 · 5B</strong><small>TI2V · text and reference image</small></div>
+      <div className="stat-card"><div className="stat-top"><span>GPU worker</span><Activity size={18}/></div><strong>Kaggle GPU</strong><small>Free quota and availability apply</small></div>
+      <div className="stat-card"><div className="stat-top"><span>Active jobs</span><Film size={18}/></div><strong>{activeJobs}</strong><small>Queued or rendering</small></div>
     </section>
-    <section className="panel">
-      <div className="panel-head"><div><h2>Text to video</h2><p>Write an original scene prompt. The worker turns the saved brief into a storyboard and renders shots.</p></div><Clapperboard size={22}/></div>
-      <label>Video title</label><input className="field" maxLength={160} value={title} onChange={e=>setTitle(e.target.value)} placeholder="e.g. The Light in the Darkness"/>
-      <label>Prompt / scene direction</label><textarea className="field" rows={7} maxLength={12000} value={prompt} onChange={e=>setPrompt(e.target.value)} placeholder="Describe the subject, action, setting, camera movement, lighting, visual style and mood. Use original characters and assets you have rights to."/>
-      <div className="studio-actions" style={{flexWrap:"wrap"}}>
-        <label style={{flex:1,minWidth:160}}>Narration language<select className="field" value={language} onChange={e=>setLanguage(e.target.value)}><option>English</option><option>Urdu</option><option>English + Urdu</option></select></label>
-        <label style={{flex:1,minWidth:160}}>Video format<select className="field" value={format} onChange={e=>setFormat(e.target.value as "shorts"|"long_video")}><option value="shorts">YouTube Shorts · vertical</option><option value="long_video">Long-form · landscape</option></select></label>
+    <nav className="wan-tabs" aria-label="Production tools">
+      {([["create","Generate",WandSparkles],["voice","Voice Studio",Mic2],["edit","Video Editor",Scissors],["queue","Jobs & renders",Activity]] as const).map(([id,label,Icon]) =>
+        <button key={id} className={panel===id?"wan-tab active":"wan-tab"} onClick={()=>setPanel(id)}><Icon size={16}/>{label}</button>
+      )}
+    </nav>
+    {error && <div className="writer-error" role="alert">{error}</div>}
+    {notice && <div className="preview"><span>STUDIO</span>{notice}</div>}
+    {panel === "create" && <section className="panel">
+      <div className="panel-head"><div><h2>Create with Wan 2.2</h2><p>Choose text-to-video or image-to-video. The reference image is compressed in your browser before it enters your private story workspace.</p></div><Video size={22}/></div>
+      <div className="wan-mode-switch">
+        <button className={mode==="text"?"wan-mode active":"wan-mode"} onClick={()=>setMode("text")}><Sparkles size={17}/>Text to video</button>
+        <button className={mode==="image"?"wan-mode active":"wan-mode"} onClick={()=>setMode("image")}><ImagePlus size={17}/>Image to video</button>
       </div>
-      {error&&<div className="writer-error" role="alert">{error}</div>}
-      {message&&<div className="preview"><span>QUEUE STATUS</span>{message}</div>}
-      <div className="studio-actions"><button className="primary" onClick={()=>void submit()} disabled={busy||!title.trim()||!prompt.trim()}><Sparkles size={16}/>{busy?"Queueing…":"Create Wan video job"}</button></div>
-      <small className="modal-note">Rendering starts only when the Kaggle worker is online and authenticated. The first run downloads model weights and may take considerable time. A free T4 may not have enough memory for the 5B checkpoint; no automatic paid fallback is used.</small>
-    </section>
-    <section className="panel" style={{marginTop:18}}>
-      <div className="panel-head"><div><h2>Production queue</h2><p>Live status from the Studio API.</p></div><button className="secondary" onClick={()=>void refresh()} disabled={loading}>Refresh</button></div>
-      {jobs.length? <div className="story-list">{jobs.map(job=><div className="story-row" key={job.id}>
-        <div className="story-info"><b>{job.story_title||job.job_type.replace("_"," ")}</b><small>{job.job_type.replace("_"," ").toUpperCase()} · {new Date(job.created_at).toLocaleString()}</small><small>{job.error_message||job.status.toUpperCase()}</small><div style={{height:7,background:"#e8ebf0",borderRadius:8,overflow:"hidden",maxWidth:420,marginTop:8}}><div style={{height:"100%",width:Math.max(0,Math.min(100,job.progress))+"%",background:statusColor(job.status),transition:"width .25s"}}/></div></div>
+      <label>Video title</label><input className="field" maxLength={160} value={title} onChange={e=>setTitle(e.target.value)} placeholder="Give your video a title"/>
+      <label>Prompt and scene direction</label><textarea className="field" rows={7} maxLength={10000} value={prompt} onChange={e=>setPrompt(e.target.value)} placeholder="Describe the characters, action, setting, camera movement, lighting, style, mood and motion. Use original or properly licensed material."/>
+      {mode==="image" && <div className="wan-upload" onClick={()=>fileRef.current?.click()}>
+        <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" hidden onChange={e=>void chooseImage(e.target.files?.[0])}/>
+        <ImagePlus size={25}/><b>{imageName || "Choose a starting image"}</b><small>JPG, PNG or WebP · compressed to a maximum 300 KB</small>
+        {imageData && <img src={imageData} alt="Selected reference" className="wan-image-preview"/>}
+      </div>}
+      <div className="studio-actions" style={{flexWrap:"wrap"}}>
+        <label style={{flex:1,minWidth:150}}>Narration language<select className="field" value={language} onChange={e=>setLanguage(e.target.value)}><option>English</option><option>Urdu</option><option>English + Urdu</option></select></label>
+        <label style={{flex:1,minWidth:180}}>Output format<select className="field" value={format} onChange={e=>setFormat(e.target.value as "shorts"|"long_video")}><option value="shorts">Shorts · 9:16</option><option value="long_video">Long-form · 16:9</option></select></label>
+      </div>
+      <div className="studio-actions"><button className="primary" onClick={()=>void createVideo()} disabled={busy||!title.trim()||!prompt.trim()||(mode==="image"&&!imageData)}><Sparkles size={16}/>{busy?"Adding to queue…":mode==="image"?"Create image-to-video job":"Create Wan 2.2 video"}</button></div>
+      <small className="modal-note">Wan 2.2 TI2V-5B officially targets GPUs with about 24 GB VRAM. Kaggle T4 may not be sufficient; the worker reports memory/model errors instead of using a paid fallback. First generation downloads the model weights.</small>
+    </section>}
+    {panel === "voice" && <section className="panel">
+      <div className="panel-head"><div><h2>Voice Studio</h2><p>Generate narration separately or let long-video/Shorts jobs create voice and captions automatically.</p></div><AudioLines size={22}/></div>
+      <label>Narration title</label><input className="field" value={voiceTitle} onChange={e=>setVoiceTitle(e.target.value)} placeholder="Narration title"/>
+      <label>Text to speak</label><textarea className="field" rows={9} maxLength={30000} value={voiceText} onChange={e=>setVoiceText(e.target.value)} placeholder="Paste your English or Urdu narration script here…"/>
+      <label>Voice language<select className="field" value={language} onChange={e=>setLanguage(e.target.value)}><option>English</option><option>Urdu</option><option>English + Urdu</option></select></label>
+      <button className="primary" disabled={busy||!voiceTitle.trim()||!voiceText.trim()} onClick={()=>void createVoice()}><Mic2 size={16}/>{busy?"Queueing voice…":"Generate narration audio"}</button>
+      <small className="modal-note">Uses the worker's free Edge TTS voice path with a local fallback where available. Voice availability depends on the language service and Kaggle session connectivity.</small>
+    </section>}
+    {panel === "edit" && <section className="panel"><ShortsEditor/></section>}
+    {panel === "queue" && <section className="panel">
+      <div className="panel-head"><div><h2>Jobs and renders</h2><p>Queue state refreshes automatically while this page is open.</p></div><button className="secondary" onClick={()=>void refresh()} disabled={loading}><RefreshCw size={15}/>Refresh</button></div>
+      {jobs.length ? <div className="story-list">{jobs.map(job=><div className="story-row" key={job.id}>
+        <div className="story-info"><b>{job.story_title||job.job_type.replace("_"," ")}</b><small>{job.job_type.replace("_"," ").toUpperCase()} · {new Date(job.created_at).toLocaleString()}</small><small>{job.error_message||job.status.toUpperCase()}</small><div style={{height:7,background:"#e8ebf0",borderRadius:8,overflow:"hidden",maxWidth:460,marginTop:8}}><div style={{height:"100%",width:Math.max(0,Math.min(100,job.progress))+"%",background:statusColor(job.status),transition:"width .25s"}}/></div></div>
         <b style={{color:statusColor(job.status)}}>{job.progress}% · {job.status}</b>
-      </div>)}</div>:<div className="empty"><Film size={30}/><b>No production jobs yet.</b><small>Create a video job above. Keep the Kaggle notebook worker running.</small></div>}
-    </section>
-    <section className="panel" style={{marginTop:18}}>
-      <div className="panel-head"><div><h2>Image to video</h2><p>Planned next stage</p></div></div>
-      <div className="preview"><span>NOT YET ENABLED</span> Image upload, secure source-file transfer and Wan image-to-video pipeline are not wired to the production queue yet. This control stays disabled until those steps are implemented and tested.</div>
-    </section>
+      </div>)}</div> : <div className="empty"><Film size={30}/><b>No production jobs yet.</b><small>Create a video or narration job to get started.</small></div>}
+    </section>}
+    <div className="wan-footnote">Generated files are stored in your private Media Library. Publishing remains behind the existing rights review and owner approval safeguards.</div>
   </div>;
 }
