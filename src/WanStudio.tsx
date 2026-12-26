@@ -26,8 +26,8 @@ async function compressImage(file: File): Promise<string> {
   });
 }
 
-export default function WanStudio() {
-  const [panel, setPanel] = useState<Panel>("create");
+export default function WanStudio({ initialPanel = "create" }: { initialPanel?: Panel }) {
+  const [panel, setPanel] = useState<Panel>(initialPanel);
   const [mode, setMode] = useState<Mode>("text");
   const [title, setTitle] = useState("");
   const [prompt, setPrompt] = useState("");
