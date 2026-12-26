@@ -25,12 +25,12 @@ The worker defaults to `Wan-AI/Wan2.2-TI2V-5B-Diffusers`. Override with `NOSHAAB
 ## Safety and limits
 
 - No paid APIs or subscriptions are required by this worker path.
-- Text-to-video is the initial queue path. Image-to-video needs an image input contract, upload validation, and the matching Wan image-to-video pipeline; it must not be shown as working until those are implemented and tested.
+- Text-to-video and image-to-video now share the TI2V-5B queue path. Image input is resized/compressed in the browser, embedded in the private story payload, decoded by the worker, and passed as the first-shot reference image. This path still requires a real Kaggle GPU generation test before it can be called production-verified.
 - Existing unknown/uncleared rights records remain blocked from export/publishing.
 - YouTube publishing continues to require owner approval.
 - Never bypass Content ID, DRM, watermarks, or licensing requirements.
 
-## Acceptance tests
+## Studio tools\n\n- Generate panel: text-to-video and image-to-video, Shorts and landscape long-form job selection.\n- Voice Studio: standalone narration job using the free worker TTS path.\n- Video Editor: embeds the existing rights-aware browser Shorts editor for trimming/cropping and captions.\n- Final long-form/Shorts worker pipeline: narration, Whisper subtitles, FFmpeg muxing and a synthesized original ambient music bed (no third-party music samples).\n- Queue panel: automatic refresh of job status and progress.\n\n## Acceptance tests
 
 - Python syntax check for worker modules.
 - Notebook JSON parse.
