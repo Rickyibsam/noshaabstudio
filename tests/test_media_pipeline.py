@@ -3,10 +3,22 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from kaggle.media_pipeline import MediaPipelineError, assemble_narrated_video, format_srt, upload_metadata, write_manifest
+from kaggle.media_pipeline import MediaPipelineError, assemble_narrated_video, create_original_music_bed, format_srt, upload_metadata, write_manifest
 
 
 class MediaPipelineTests(unittest.TestCase):
+    def test_synthesizes_original_background_music_bed(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "original_music.wav"
+            create_original_music_bed(output, 2.0, sample_rate=8000)
+            self.assertTrue(output.exists())
+            self.assertGreater(output.stat().st_size, 1000)
+            import wave
+            with wave.open(str(output), "rb") as wav:
+                self.assertEqual(wav.getnchannels(), 1)
+                self.assertEqual(wav.getframerate(), 8000)
+                self.assertEqual(wav.getnframes(), 16000)
+
     def test_formats_whisper_segments_as_valid_srt(self):
         rendered = format_srt([
             {"start": 0.0, "end": 1.25, "text": "Hello   world"},

@@ -131,12 +131,32 @@ class StudioWorker:
         return response.json().get("media", {})
 
     @staticmethod
+    def generation_payload(job: dict) -> dict:
+        value = job.get("script") or ""
+        try:
+            outer = json.loads(value) if isinstance(value, str) else value
+            text_value = outer.get("text") if isinstance(outer, dict) else value
+            nested = json.loads(text_value) if isinstance(text_value, str) and text_value.lstrip().startswith("{") else {}
+            if isinstance(nested, dict) and nested.get("noshaab_payload_version") == 1:
+                return nested
+        except (TypeError, json.JSONDecodeError):
+            pass
+        return {}
+
+    @staticmethod
     def script_text(job: dict) -> str:
         value = job.get("script") or ""
         try:
             parsed = json.loads(value) if isinstance(value, str) else value
             if isinstance(parsed, dict):
-                return str(parsed.get("text") or parsed.get("script") or value).strip()
+                text_value = str(parsed.get("text") or parsed.get("script") or value).strip()
+                try:
+                    nested = json.loads(text_value) if text_value.startswith("{") else {}
+                    if isinstance(nested, dict) and nested.get("noshaab_payload_version") == 1:
+                        return str(nested.get("text") or "").strip()
+                except json.JSONDecodeError:
+                    pass
+                return text_value
         except (TypeError, json.JSONDecodeError):
             pass
         return str(value).strip()
@@ -284,6 +304,23 @@ class StudioWorker:
         work_dir = output_dir / f"{safe_id}_shots"
         work_dir.mkdir(parents=True, exist_ok=True)
         prompts = self.scene_prompts(job)
+        payload = self.generation_payload(job)
+        source_image = None
+        image_data = payload.get("image_data")
+        if image_data:
+            try:
+                from PIL import Image
+                header, encoded = str(image_data).split(",", 1)
+                if "image/" not in header or len(encoded) > 450_000:
+                    raise ValueError("Unsupported or oversized reference image.")
+                raw_image = base64.b64decode(encoded, validate=True)
+                source_image = work_dir / "reference.jpg"
+                from io import BytesIO
+                with Image.open(BytesIO(raw_image)) as image:
+                    image.convert("RGB").save(source_image, format="JPEG", quality=90)
+                print("Wan image-to-video reference image prepared.")
+            except Exception as exc:
+                raise RuntimeError(f"Reference image could not be decoded: {exc}") from exc
         self.progress(job["id"], "running", 5)
         pipe = self._video_pipe
         if pipe is None:
@@ -327,13 +364,19 @@ class StudioWorker:
                 print(f"Rendering cinematic shot {index + 1}/{len(prompts)}")
                 # Shorts render in native portrait orientation (9:16); other jobs remain landscape.
                 frame_height, frame_width = (832, 480) if job.get("job_type") == "shorts" else (480, 832)
-                result = pipe(
-                    prompt=prompt,
-                    negative_prompt="blurry, distorted, low quality, watermark, text, logo, malformed hands, extra limbs, flicker, static image",
-                    height=frame_height, width=frame_width, num_frames=49, num_inference_steps=25,
-                    guidance_scale=5.0,
-                    generator=torch.Generator(device="cuda").manual_seed(4200 + index),
-                )
+                generation_args = {
+                    "prompt": prompt,
+                    "negative_prompt": "blurry, distorted, low quality, watermark, text, logo, malformed hands, extra limbs, flicker, static image",
+                    "height": frame_height, "width": frame_width, "num_frames": 49, "num_inference_steps": 25,
+                    "guidance_scale": 5.0,
+                    "generator": torch.Generator(device="cuda").manual_seed(4200 + index),
+                }
+                # The TI2V-5B checkpoint accepts an image and prompt together.
+                # Use the supplied reference on the opening shot; later shots follow the storyboard.
+                if source_image is not None and index == 0:
+                    from diffusers.utils import load_image
+                    generation_args["image"] = load_image(str(source_image))
+                result = pipe(**generation_args)
                 clip = work_dir / f"shot_{index + 1:02d}.mp4"
                 # Export one shot at a time, then release every frame reference.
                 frames = result.frames[0]
@@ -448,7 +491,7 @@ class StudioWorker:
 
     def render_final_media(self, job: dict, raw_video: Path, output_dir: Path) -> Path:
         """Add narration, Whisper captions and an explicitly supplied licensed music bed."""
-        from media_pipeline import assemble_narrated_video, format_srt, write_manifest
+        from media_pipeline import assemble_narrated_video, format_srt, write_manifest, probe_media, create_original_music_bed
         language = str(job.get("language") or "en")
         self.progress(job["id"], "running", 90)
         narration = self.generate_voice(job, output_dir)
@@ -457,6 +500,11 @@ class StudioWorker:
         music = Path(configured_music) if configured_music else None
         if music and not music.is_file():
             raise RuntimeError("NOSHAAB_MUSIC_PATH is set but the licensed music file was not found.")
+        if music is None and os.getenv("NOSHAAB_AUTO_MUSIC", "true").strip().lower() not in {"0", "false", "no"}:
+            music = output_dir / f"{raw_video.stem}_original_music.wav"
+            narration_info = probe_media(narration, require_video=False)
+            create_original_music_bed(music, narration_info["duration"])
+            print("Original synthesized background music bed created (no third-party track).")
         final_path = output_dir / f"{raw_video.stem}_final.mp4"
         report = assemble_narrated_video(
             raw_video, narration, final_path, subtitles_path=subtitles,
