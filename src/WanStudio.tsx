@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Activity, AudioLines, Clapperboard, Film, ImagePlus, Mic2, RefreshCw, Scissors, Sparkles, Video, WandSparkles } from "lucide-react";
+import { Activity, AudioLines, Film, ImagePlus, Mic2, RefreshCw, Scissors, Sparkles, Video, WandSparkles } from "lucide-react";
 import ShortsEditor from "./ShortsEditor";
 import { createStory, createProductionJob, getProductionJobs, type ProductionJob } from "./storyApi";
 
